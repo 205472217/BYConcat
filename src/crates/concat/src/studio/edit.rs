@@ -107,6 +107,11 @@ impl Studio {
                     crate::panes::export::ExportMsg::Overwrite,
                 ));
             }
+            Some(Confirm::ReplaceBatchSplit { .. }) => {
+                self.handle(crate::panes::Msg::BatchSplit(
+                    crate::panes::batch_split::BatchSplitMsg::Overwrite,
+                ));
+            }
             Some(Confirm::ReplaceSubtitles { path }) => {
                 self.handle(crate::panes::Msg::Captions(
                     crate::panes::captions::CaptionsMsg::ExportTo {
@@ -171,6 +176,14 @@ impl Studio {
                     ..Default::default()
                 }
             }
+            // Several files at once: say how many, and the first of them.
+            Confirm::ReplaceBatchSplit { paths, first } => crate::ui::ConfirmData {
+                open: true,
+                title: t("export.replaceFileTitle").into(),
+                message: tf("batchSplit.replaceMessage", &[&paths.len(), first]).into(),
+                action: t("export.replace").into(),
+                ..Default::default()
+            },
             Confirm::QuitWithoutSaving { error } => crate::ui::ConfirmData {
                 open: true,
                 title: t("close.unsavedTitle").into(),

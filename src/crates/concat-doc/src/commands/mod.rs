@@ -891,7 +891,7 @@ pub enum Command {
     },
 
     // ----- Timelines -----
-    /// `addTimeline`: a sequence of four lanes, "Timeline N" after the
+    /// `addTimeline`: a sequence of one lane, "Timeline N" after the
     /// highest in use, in the frame of the one showing, shown in a tab
     /// of its own. Answers with the sequence.
     AddTimeline,

@@ -415,15 +415,24 @@ impl Ed<'_> {
     }
 
     /// `splitClips`.
+    ///
+    /// The later piece of every cut is what is left selected: after a split
+    /// the person goes on editing the part after the playhead, not the one
+    /// before it.
     pub(crate) fn split_clips(&mut self, items: &[ItemId], at: Tick) -> Result<(), CommandError> {
         let mut first = None;
+        let mut tails = Vec::new();
         for id in items {
             if let Some(tail) = self.split_one(*id, at, MIN_LEN.dur())? {
                 first.get_or_insert(tail);
+                tails.push(tail);
             }
         }
         if let Some(tail) = first {
             self.out.created = Some(tail.any());
+        }
+        if !tails.is_empty() {
+            self.out.selection = Some(tails);
         }
         Ok(())
     }

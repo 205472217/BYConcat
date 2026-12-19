@@ -1473,12 +1473,17 @@ pub mod bench {
     }
 
     impl Bench {
-        /// One timeline, four lanes, nothing in the bin.
+        /// One timeline, four lanes, nothing in the bin. A new timeline
+        /// opens with one lane now, so the other three are added here:
+        /// the window's commands are tested against a full stack.
         pub fn new() -> Bench {
             let mut bench = Bench {
                 document: Document::new(),
             };
             bench.apply(&Command::AddTimeline);
+            for _ in 0..3 {
+                bench.apply(&Command::AddTrack { bottom: false });
+            }
             bench
         }
 

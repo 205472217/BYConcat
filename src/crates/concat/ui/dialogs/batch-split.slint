@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { Button, DialogRow, DialogSection, Modal, Progress } from "../primitives/modal.slint";
+import { NumberField } from "../primitives/number-field.slint";
+import { Select } from "../primitives/select.slint";
+
+// The batch-split sheet.
+//
+// Where Export writes one file from the whole rendered timeline, this
+// writes many files from the *original* videos on the lanes: one per
+// stretch between split points, or (later) one per lane. Nothing is
+// composited, and no effect, transition, title or animation is applied -
+// the engine is handed a clip list of bare source cuts. The mode picker
+// carries every mode the design has, with the ones not built yet shown
+// but not pickable, so adding one is a branch in Rust rather than a new
+// sheet.
+
+export enum BatchSplitPhase { idle, running, done, failed }
+
+export struct BatchSplitData {
+    open: bool,
+    /// 0: split points of the first lane; 1: split points of every lane;
+    /// 2: one file per lane. Only the first is built so far. The picker
+    /// lists all three here so the shape of the feature is visible and
+    /// the words are in the string inventory; see BatchSplitMode in Rust.
+    mode: int,
+    /// The resolution ladder, as ExportData has it: the rungs plus Custom.
+    resolution: int,
+    resolutions: [string],
+    custom-resolution: bool,
+    custom-width: float,
+    custom-height: float,
+    /// The folder the files are written to.
+    folder: string,
+    /// "3 files will be written" - how many the picked mode makes now.
+    summary: string,
+    count: int,
+    phase: BatchSplitPhase,
+    /// 0..1 across every file, not just the one being written.
+    progress: float,
+    stage: string,
+    message: string,
+    done-count: int,
+    /// No original video on the lanes the mode reads.
+    empty: bool,
+}
+
+export component BatchSplitDialog inherits Modal {
+    in property <BatchSplitData> data;
+
+    // `closed` is declared by Modal; the sheet only wires it in app.slint.
+    callback mode-changed(index: int);
+    callback resolution-changed(index: int);
+    callback custom-width-edited(width: float);
+    callback custom-height-edited(height: float);
+    callback browse();
+    callback begin();
+    callback cancel();
+    callback again();
+    callback reveal();
+
+    property <bool> running: root.data.phase == BatchSplitPhase.running;
+
+    open: root.data.open;
+    title: I18n.t("batchSplit.title");
+    glyph: Glyph.split;
+    // No safe answer to dismissing a run in the middle of it, so the ×
+    // goes away while one does, as Export's does.
+    dismissable: !root.running;
+    surface-width: 480px;
+
+    VerticalLayout {
+        DialogSection {
+            first: true;
+            title: I18n.t("batchSplit.mode");
+
+            DialogRow {
+                label: I18n.t("common.mode");
+                Select {
+                    current: root.data.mode;
+                    options: [
+                        I18n.t("batchSplit.modeFirstTrack"),
+                        I18n.t("batchSplit.modeAllTracks"),
+                        I18n.t("batchSplit.modeByTrack"),
+                    ];
+                    details: [
+                        "",
+                        I18n.t("batchSplit.comingSoon"),
+                        I18n.t("batchSplit.comingSoon"),
+                    ];
+                    // The last two are offered but not pickable: adding one
+                    // is a branch in Rust's `segments`, not a new sheet.
+                    disabled: [false, true, true];
+                    changed(index) => { root.mode-changed(index); }
+                }
+            }
+
+            Text {
+                text: I18n.t("batchSplit.note");
+                color: Theme.fg-muted;
+                font-size: Theme.fs-prose;
+                wrap: word-wrap;
+            }
+        }
+
+        DialogSection {
+            title: I18n.t("export.output");
+
+            // The same ladder, the same Custom row and the same bounds as
+            // Export's resolution setting and the new-project sheet.
+            DialogRow {
+                label: I18n.t("export.resolution");
+                Select {
+                    current: root.data.resolution;
+                    options: root.data.resolutions;
+                    changed(index) => { root.resolution-changed(index); }
+                }
+            }
+
+            if root.data.custom-resolution: DialogRow {
+                label: I18n.t("common.custom");
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    NumberField {
+                        width: 96px;
+                        value: root.data.custom-width;
+                        minimum: 16;
+                        maximum: 8192;
+                        step: 2;
+                        unit: "W";
+                        changed(value) => { root.custom-width-edited(value); }
+                    }
+
+                    Text {
+                        text: "×";
+                        color: Theme.fg-dim;
+                        vertical-alignment: center;
+                    }
+
+                    NumberField {
+                        width: 96px;
+                        value: root.data.custom-height;
+                        minimum: 16;
+                        maximum: 8192;
+                        step: 2;
+                        unit: "H";
+                        changed(value) => { root.custom-height-edited(value); }
+                    }
+                }
+            }
+        }
+
+        DialogSection {
+            title: I18n.t("export.destination");
+
+            DialogRow {
+                label: I18n.t("export.browse");
+                Button {
+                    label: I18n.t("export.browse");
+                    glyph: Glyph.import;
+                    clicked => { root.browse(); }
+                }
+            }
+
+            Text {
+                text: root.data.folder;
+                color: Theme.fg-dim;
+                font-family: Theme.font-technical;
+                font-size: Theme.fs-sm;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.data.summary;
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // A failure is said where the action was, as Export says it.
+            if root.data.phase == BatchSplitPhase.failed: Rectangle {
+                border-radius: Theme.r;
+                background: Theme.danger-soft;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: start;
+                        Icon { glyph: Glyph.close; size: 13px; tint: Theme.danger; }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.data.message;
+                        color: Theme.danger;
+                        font-size: Theme.fs-prose;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.running: HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: root.data.stage;
+                    color: Theme.fg;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "\{Math.round(root.data.progress * 100)}%";
+                    color: Theme.fg-muted;
+                    font-family: Theme.font-technical;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.running: Progress { value: root.data.progress; live: true; }
+
+            if root.running: HorizontalLayout {
+                alignment: start;
+                Button {
+                    label: I18n.t("export.cancelExport");
+                    glyph: Glyph.close;
+                    ghost: true;
+                    clicked => { root.cancel(); }
+                }
+            }
+
+            if root.data.phase == BatchSplitPhase.done: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Icon { glyph: Glyph.check; size: 15px; tint: Theme.green; }
+                }
+
+                Text {
+                    text: I18n.t1("batchSplit.done", "\{root.data.done-count}");
+                    color: Theme.green;
+                    font-size: Theme.fs;
+                    font-weight: Theme.weight-title;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.data.phase == BatchSplitPhase.done: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                Button {
+                    label: I18n.t("export.showInFolder");
+                    glyph: Glyph.import;
+                    clicked => { root.reveal(); }
+                }
+                Button {
+                    label: I18n.t("export.exportAgain");
+                    ghost: true;
+                    clicked => { root.again(); }
+                }
+            }
+
+            if root.data.phase == BatchSplitPhase.idle || root.data.phase == BatchSplitPhase.failed:
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    primary: true;
+                    large: true;
+                    glyph: Glyph.split;
+                    label: root.data.empty ? I18n.t("export.nothingToExport")
+                        : I18n.t("batchSplit.begin") + " · \{root.data.count}";
+                    enabled: !root.data.empty && root.data.folder != "";
+                    clicked => { root.begin(); }
+                }
+            }
+        }
+    }
+}

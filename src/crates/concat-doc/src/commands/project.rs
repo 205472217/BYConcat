@@ -312,9 +312,9 @@ impl Ed<'_> {
         let id: SequenceId = self.mint()?;
         let name = format!("Timeline {}", highest.saturating_add(1));
         self.d.sequences.insert(id, Sequence::new(name, frame))?;
-        for _ in 0..4 {
-            self.new_lane(id, Stack::Top)?;
-        }
+        // A new timeline starts with one track. More are added as they are
+        // needed (AddTrack), rather than four empty ones to clear away.
+        self.new_lane(id, Stack::Top)?;
         self.d.view.showing = Some(id);
         self.d.view.tabs.push(id);
         self.out.created = Some(id.any());

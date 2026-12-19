@@ -15,6 +15,7 @@
 //! export sheet is the first, and the shape the rest follow.
 
 pub mod account;
+pub mod batch_split;
 pub mod captions;
 pub mod export;
 pub mod media_bin;
@@ -36,6 +37,8 @@ pub mod voiceover;
 pub enum Msg {
     /// To the export sheet.
     Export(export::ExportMsg),
+    /// To the batch-split sheet.
+    BatchSplit(batch_split::BatchSplitMsg),
     /// To the settings sheet.
     Settings(settings::SettingsMsg),
     /// To the captions sheet.
@@ -72,6 +75,7 @@ pub enum Msg {
 /// project's name, a server's token - and an outcome by its path or its
 /// count rather than its data.
 pub fn activity(msg: &Msg) -> Option<Activity> {
+    use batch_split::BatchSplitMsg;
     use captions::CaptionsMsg;
     use export::ExportMsg;
     use log::Level::{Debug, Error, Info, Warn};
@@ -94,6 +98,7 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
         // happened.
         | Msg::Account(account::AccountMsg::Progress(..) | account::AccountMsg::Recalled(_))
         | Msg::Export(ExportMsg::Progress { .. })
+        | Msg::BatchSplit(BatchSplitMsg::Progress { .. })
         | Msg::Captions(CaptionsMsg::Progress(_))
         | Msg::Speech(SpeechMsg::Progress(_))
         // It says what it found and what it cut itself.
@@ -116,6 +121,21 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
             return Some(Activity::once(
                 Error,
                 format!("export: failed: {error}; no file was finished"),
+            ));
+        }
+        Msg::BatchSplit(BatchSplitMsg::Start) => {
+            return Some(Activity::once(Info, "batch split: started".to_owned()));
+        }
+        Msg::BatchSplit(BatchSplitMsg::Finished(Ok(paths))) => {
+            return Some(Activity::once(
+                Info,
+                format!("batch split: finished · {} file(s)", paths.len()),
+            ));
+        }
+        Msg::BatchSplit(BatchSplitMsg::Finished(Err(error))) => {
+            return Some(Activity::once(
+                Error,
+                format!("batch split: failed: {error}"),
             ));
         }
         Msg::Captions(CaptionsMsg::Begin) => {

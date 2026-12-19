@@ -37,6 +37,7 @@ import {
     MenuRow,
 } from "primitives/context-menu.slint";
 import { ExportData, ExportDialog, ExportPhase } from "dialogs/export.slint";
+import { BatchSplitData, BatchSplitDialog, BatchSplitPhase } from "dialogs/batch-split.slint";
 import {
     ModelData,
     SettingsData,
@@ -245,7 +246,7 @@ export component App inherits Window {
             keys.focus();
         }
     }
-    property <bool> sheet-open: root.export.open || root.settings.open
+    property <bool> sheet-open: root.export.open || root.batch-split.open || root.settings.open
         || root.project-sheet.open || root.captions.open || Speech.data.open
         || root.start.composing || root.new-voice.open || root.account.open;
     changed sheet-open => {
@@ -329,9 +330,9 @@ export component App inherits Window {
     property <length> sheets-top: root.own-window-buttons ? 32px : 0px;
     /// A sheet is up. The strip keeps the window's buttons and its drag
     /// then, and nothing that acts on what the sheet covers.
-    property <bool> sheet-up: root.start.composing || root.export.open || root.settings.open
-        || root.project-sheet.open || root.new-voice.open || root.relink.open
-        || root.confirm.open || root.account.open;
+    property <bool> sheet-up: root.start.composing || root.export.open || root.batch-split.open
+        || root.settings.open || root.project-sheet.open || root.new-voice.open
+        || root.relink.open || root.confirm.open || root.account.open;
     /// Which floating tool card is in front: "captions" or "speech". The
     /// one opened or grabbed last; Escape closes it first.
     property <string> front-tool: "captions";
@@ -371,6 +372,7 @@ export component App inherits Window {
     // modal has to be declared where it is drawn, and it is drawn over
     // everything.
     in property <ExportData> export;
+    in property <BatchSplitData> batch-split;
     in property <SettingsData> settings;
     in property <[ModelData]> transcribers;
     in property <[ModelData]> voices;
@@ -387,6 +389,9 @@ export component App inherits Window {
     callback export-name-edited(name: string);
     callback export-browse();
     callback export-rate-changed(index: int);
+    callback export-resolution-changed(index: int);
+    callback export-custom-width-edited(width: float);
+    callback export-custom-height-edited(height: float);
     callback export-codec-changed(index: int);
     callback export-ten-bit-changed(on: bool);
     callback export-hdr-changed(on: bool);
@@ -395,6 +400,19 @@ export component App inherits Window {
     callback export-cancel();
     callback export-reveal();
     callback export-again();
+
+    /// The batch-split sheet, beside Export on the title strip.
+    callback batch-split-clicked();
+    callback batch-split-closed();
+    callback batch-split-mode-changed(index: int);
+    callback batch-split-resolution-changed(index: int);
+    callback batch-split-custom-width-edited(width: float);
+    callback batch-split-custom-height-edited(height: float);
+    callback batch-split-browse();
+    callback batch-split-begin();
+    callback batch-split-cancel();
+    callback batch-split-again();
+    callback batch-split-reveal();
 
     callback settings-closed();
     callback settings-page-changed(index: int);
@@ -669,6 +687,10 @@ export component App inherits Window {
                     if (root.export.phase != ExportPhase.running) { root.export-closed(); }
                     return accept;
                 }
+                if (root.batch-split.open) {
+                    if (root.batch-split.phase != BatchSplitPhase.running) { root.batch-split-closed(); }
+                    return accept;
+                }
                 if (root.start.composing) {
                     if (!root.start.busy) { root.start-dismiss(); }
                     return accept;
@@ -772,7 +794,8 @@ export component App inherits Window {
                 // saved and a running export is cancelled. One click on the
                 // corner is not a way to lose a long export, so Close
                 // waits for it, as the sheet's own × does.
-                can-close: root.export.phase != ExportPhase.running;
+                can-close: root.export.phase != ExportPhase.running
+                    && root.batch-split.phase != BatchSplitPhase.running;
                 maximized: root.window-maximized;
                 begin-drag => { root.titlebar-begin-drag(); }
                 toggle-maximize => { root.titlebar-toggle-maximize(); }
@@ -794,6 +817,7 @@ export component App inherits Window {
                     }
                 }
                 add-pane(kind) => { Editor.dock-add(kind); }
+                batch-split-clicked => { root.batch-split-clicked(); }
                 export-clicked => { root.export-clicked(); }
             }
 
@@ -981,6 +1005,9 @@ export component App inherits Window {
         name-edited(name) => { root.export-name-edited(name); }
         browse => { root.export-browse(); }
         rate-changed(index) => { root.export-rate-changed(index); }
+        resolution-changed(index) => { root.export-resolution-changed(index); }
+        custom-width-edited(width) => { root.export-custom-width-edited(width); }
+        custom-height-edited(height) => { root.export-custom-height-edited(height); }
         codec-changed(index) => { root.export-codec-changed(index); }
         ten-bit-changed(on) => { root.export-ten-bit-changed(on); }
         hdr-changed(on) => { root.export-hdr-changed(on); }
@@ -989,6 +1016,30 @@ export component App inherits Window {
         cancel => { root.export-cancel(); }
         reveal => { root.export-reveal(); }
         again => { root.export-again(); }
+    }
+
+    BatchSplitDialog {
+        fill: root.sheets-fill;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        inset-left: root.safe-area-insets.left;
+        inset-right: root.safe-area-insets.right;
+        x: 0;
+        y: root.sheets-top;
+        width: root.width;
+        height: root.height - root.sheets-top;
+        data: root.batch-split;
+
+        closed => { root.batch-split-closed(); }
+        mode-changed(index) => { root.batch-split-mode-changed(index); }
+        resolution-changed(index) => { root.batch-split-resolution-changed(index); }
+        custom-width-edited(width) => { root.batch-split-custom-width-edited(width); }
+        custom-height-edited(height) => { root.batch-split-custom-height-edited(height); }
+        browse => { root.batch-split-browse(); }
+        begin => { root.batch-split-begin(); }
+        cancel => { root.batch-split-cancel(); }
+        again => { root.batch-split-again(); }
+        reveal => { root.batch-split-reveal(); }
     }
 
     SettingsDialog {

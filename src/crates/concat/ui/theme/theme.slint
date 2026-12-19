@@ -217,6 +217,11 @@ export global Theme {
     out property <color> accent-hover: tone.hover;
     out property <color> accent-soft: tone.soft;
     out property <color> on-accent: tone.on;
+    /// The Sky blue of the palette that is on, whether or not it is the
+    /// chosen accent: the batch-split button wears it so the button is
+    /// always blue, and its ink always has the contrast the palette pairs
+    /// with it. Not a second accent picker - only that button reads it.
+    out property <Accent> sky-tone: dark ? Dark.accents[1] : Light.accents[1];
     out property <color> green: dark ? Dark.green : Light.green;
     out property <color> on-green: dark ? Dark.on-green : Light.on-green;
     /// cautionary: worked, but not as it should

@@ -90,32 +90,43 @@ codegen-units = 16
 # makes a full rebuild (a new toolchain, a fresh checkout, a bumped
 # dependency) take half the time it took at release's level 3, while
 # decoding stays in FFmpeg's own optimised code and compositing on the
-# GPU, so video still plays. No LTO, many codegen units, incremental: a
-# change in one crate is seconds. Build scripts and proc macros, Slint's
+# GPU, so video still plays. No LTO. Build scripts and proc macros, Slint's
 # compiler among them, stay at 3 (build-override). Speed is judged on the
 # shipping build, `--profile app`, never on this one.
+#
+# The rest of the workspace keeps the profile's many codegen units and
+# incremental cache: only the window crate is the memory peak, so only its
+# package override below is tightened for a 10 GB machine.
 [profile.quick]
 inherits = "release"
 opt-level = 1
 lto = false
 codegen-units = 16
 incremental = true
+# Smaller final binary and less link work: no unwind tables/landing pads,
+# no symbol table. The test profile keeps unwind for cargo test.
+panic = "abort"
+strip = "symbols"
 
 # The window's own crate unoptimised. It is where every edit lands, and
 # most of it is the Slint compiler's output: one enormous module that the
 # front end takes fifty-odd seconds to check and that LLVM then took two
 # minutes over at level 3 - and, measured, the same two minutes at level
 # 1, since the time is a few huge generated functions and not the level.
-# At 0 that is ten seconds. With the profile's incremental honoured (see
-# .cargo/config.toml) a Rust edit rebuilds in twenty seconds and a .slint
-# edit in twenty-five, from three minutes twenty. The engine crates keep
+# At 0 the front end and codegen are much lighter. With the profile's
+# incremental honoured a Rust edit rebuilds quickly. The engine crates keep
 # the profile's level 1 and only rebuild when they change. What this crate does itself - publish the
 # lanes, run the panes, format a waveform - is light enough that nothing
 # on screen tells the difference; if something ever does, the shipping
 # build is `--profile app`.
+# One codegen unit for the window crate: its Slint output is a single
+# enormous module, and 32 parallel LLVM units were what exhausted a 10 GB
+# machine at its final codegen/link step (rustc-LLVM "out of memory:
+# Allocation failed"). One unit keeps the peak to a single LLVM context.
+# The rest of the workspace keeps quick's parallel codegen units.
 [profile.quick.package.concat]
 opt-level = 0
-codegen-units = 256
+codegen-units = 1
 
 # The shipping build of the editor window: `cargo build --profile app -p concat`.
 #

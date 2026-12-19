@@ -168,6 +168,9 @@ export component TitleBar inherits Rectangle {
     callback account-clicked(at-x: length);
     /// A view was picked from the add-panel list.
     callback add-pane(kind: PaneKind);
+    /// The batch-split sheet, beside Export: both write files out of the
+    /// edit, and the two sit together on the strip's trailing edge.
+    callback batch-split-clicked();
     callback export-clicked();
 
     height: 32px;
@@ -341,34 +344,79 @@ export component TitleBar inherits Rectangle {
             alignment: center;
             padding-left: 4px;
 
-            export-button := Rectangle {
-                width: label.width + icon.width + 26px;
-                height: 24px;
-                border-radius: Theme.r-sm;
-                background: export-touch.has-hover ? Theme.accent-hover : Theme.accent;
+            HorizontalLayout {
+                spacing: 6px;
 
-                animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+                // Batch split, immediately to Export's left. A light blue
+                // button of its own, so it stands out from the quiet
+                // title strip without taking Export's accent. The blue is
+                // the palette's Sky accent whatever the chosen accent is,
+                // with the ink paired with it on either theme.
+                batch-split-button := Rectangle {
+                    width: split-label.width + split-icon.width + 26px;
+                    height: 24px;
+                    border-radius: Theme.r-sm;
+                    background: split-touch.has-hover ? Theme.sky-tone.hover : Theme.sky-tone.accent;
 
-                icon := Icon {
-                    x: 9px;
-                    y: (parent.height - self.height) / 2;
-                    glyph: Glyph.export;
-                    size: 12px;
-                    tint: Theme.on-accent;
+                    animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+                    split-icon := Icon {
+                        x: 9px;
+                        y: (parent.height - self.height) / 2;
+                        glyph: Glyph.split;
+                        size: 12px;
+                        tint: Theme.sky-tone.on;
+                    }
+
+                    split-label := Text {
+                        x: split-icon.x + split-icon.width + 5px;
+                        y: (parent.height - self.height) / 2;
+                        text: I18n.t("common.batchSplit");
+                        color: Theme.sky-tone.on;
+                        font-size: Theme.fs;
+                        font-weight: Theme.weight-title;
+                    }
+
+                    split-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.batch-split-clicked(); }
+                    }
+
+                    Tip {
+                        text: I18n.t("batchSplit.title");
+                        active: split-touch.has-hover;
+                    }
                 }
 
-                label := Text {
-                    x: icon.x + icon.width + 5px;
-                    y: (parent.height - self.height) / 2;
-                    text: I18n.t("common.export");
-                    color: Theme.on-accent;
-                    font-size: Theme.fs;
-                    font-weight: Theme.weight-title;
-                }
+                export-button := Rectangle {
+                    width: label.width + icon.width + 26px;
+                    height: 24px;
+                    border-radius: Theme.r-sm;
+                    background: export-touch.has-hover ? Theme.accent-hover : Theme.accent;
 
-                export-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.export-clicked(); }
+                    animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+                    icon := Icon {
+                        x: 9px;
+                        y: (parent.height - self.height) / 2;
+                        glyph: Glyph.export;
+                        size: 12px;
+                        tint: Theme.on-accent;
+                    }
+
+                    label := Text {
+                        x: icon.x + icon.width + 5px;
+                        y: (parent.height - self.height) / 2;
+                        text: I18n.t("common.export");
+                        color: Theme.on-accent;
+                        font-size: Theme.fs;
+                        font-weight: Theme.weight-title;
+                    }
+
+                    export-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.export-clicked(); }
+                    }
                 }
             }
         }

@@ -562,6 +562,23 @@ fn video_filter(
     height: u32,
     color: Option<&ColorSignal>,
 ) -> String {
+    video_filter_at(rotation, options, width, height, color, None)
+}
+
+/// [`video_filter`], with the source's own displayed size `shown` when the
+/// caller knows it. A narrow picture already at the requested size, in
+/// square pixels, with nothing before the scale to change it and no colour
+/// conversion named, needs no rescale: the conversion to RGBA alone does
+/// the work and a whole swscale pass per frame is skipped. An export at
+/// the original resolution takes that road.
+fn video_filter_at(
+    rotation: i64,
+    options: &DecodeOptions,
+    width: u32,
+    height: u32,
+    color: Option<&ColorSignal>,
+    shown: Option<(u32, u32)>,
+) -> String {
     let mut parts: Vec<String> = Vec::new();
     if let Some(turn) = ffi::rotation_filters(rotation) {
         parts.push(turn.to_owned());
@@ -586,7 +603,13 @@ fn video_filter(
         }
         _ => String::new(),
     };
-    parts.push(format!("scale={width}:{height}:flags=bilinear{convert}"));
+    let rescale = !(shown == Some((width, height))
+        && convert.is_empty()
+        && deep.is_none()
+        && options.pre_chain.is_none());
+    if rescale {
+        parts.push(format!("scale={width}:{height}:flags=bilinear{convert}"));
+    }
     if let Some(chain) = &options.filter_chain {
         parts.push(chain.clone());
         parts.push(format!("scale={width}:{height}:flags=bilinear"));
@@ -656,6 +679,9 @@ pub struct Decoder {
     start: Rational,
     decoder: decoder::Video,
     rotation: i64,
+    /// The shape of one coded pixel where it is not square, as the stream
+    /// says; `None` for square pixels.
+    aspect: Option<Rational>,
     options: DecodeOptions,
     width: u32,
     height: u32,
@@ -911,6 +937,7 @@ impl Decoder {
             start,
             decoder,
             rotation,
+            aspect,
             options: options.clone(),
             width,
             height,
@@ -1494,12 +1521,21 @@ impl Decoder {
                 "",
             )
             .map_err(|error| ffi::fail_said("buffer sink", &self.path, error))?;
-        let spec = video_filter(
+        // The source's own displayed size, where its pixels are square:
+        // that is what lets a target already at the source's size skip the
+        // rescale. A non-square pixel still needs the scale to stretch it,
+        // so the shortcut is held to square pixels.
+        let shown = self
+            .aspect
+            .is_none()
+            .then(|| ffi::displayed(width, height, None, self.rotation));
+        let spec = video_filter_at(
             self.rotation,
             &self.options,
             self.width,
             self.height,
             Some(&self.color),
+            shown,
         );
         graph
             .output("in", 0)
@@ -1878,6 +1914,39 @@ mod tests {
         let options = DecodeOptions::default();
         assert!(video_filter(90, &options, 1080, 1920, None).starts_with("transpose=clock,"));
         assert!(video_filter(0, &options, 1920, 1080, None).starts_with("scale="));
+    }
+
+    /// An export at the source's own displayed size asks the filtergraph
+    /// for no rescale: the RGBA conversion alone hands back the frame.
+    /// Only the frame's own size qualifies - a resized target, a colour
+    /// conversion or an effect chain still takes the scale.
+    #[test]
+    fn a_frame_already_at_the_sources_size_takes_no_scale() {
+        let options = DecodeOptions::default().scaled_to(1920, 1080);
+        assert_eq!(
+            video_filter_at(0, &options, 1920, 1080, None, Some((1920, 1080))),
+            "format=rgba",
+        );
+        assert_eq!(
+            video_filter_at(0, &options, 1920, 1080, None, Some((1280, 720))),
+            "scale=1920:1080:flags=bilinear,format=rgba",
+        );
+        // A rotation still comes first; at the turned size it then needs
+        // no scale either.
+        let turned = DecodeOptions::default().scaled_to(1080, 1920);
+        assert_eq!(
+            video_filter_at(90, &turned, 1080, 1920, None, Some((1080, 1920))),
+            "transpose=clock,format=rgba",
+        );
+        // An effect chain is not skipped, and neither is a named range.
+        let filtered = options.clone().filtered("hue=s=0");
+        assert!(video_filter_at(0, &filtered, 1920, 1080, None, Some((1920, 1080)))
+            .starts_with("scale=1920:1080:flags=bilinear,hue=s=0"));
+        let full = options.in_range(Some(ColorRange::Full));
+        assert!(
+            video_filter_at(0, &full, 1920, 1080, None, Some((1920, 1080)))
+                .starts_with("scale=1920:1080:flags=bilinear:in_range=pc")
+        );
     }
 
     #[test]

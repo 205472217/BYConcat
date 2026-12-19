@@ -1205,6 +1205,33 @@ fn split_keeps_keys_in_content_time_and_merge_gives_back_the_clip() {
     assert_eq!(item(&h, one), whole);
 }
 
+/// After a split the later piece is the one selected, not the earlier:
+/// the edit goes on after the playhead. The clip's own id stays on the
+/// head, so the selection names the new tail id.
+#[test]
+fn a_split_leaves_the_later_piece_selected() {
+    let mut h = project();
+    let a = add_media(&mut h, video("a", 2.0));
+    let one = clip_at(&mut h, a, 0.0);
+    let out = exec(
+        &mut h,
+        Command::SplitClips {
+            items: vec![one],
+            at: secs(0.5),
+        },
+    );
+    let tail: ItemId = created(&out);
+    assert_ne!(tail, one, "the tail has the new id; the head keeps the old one");
+    assert_eq!(item(&h, one).len, len(0.5), "the old id is the earlier piece");
+    assert_eq!(item(&h, tail).start, secs(0.5));
+    assert_eq!(out.selection, Some(vec![tail]));
+    assert_eq!(
+        out.created,
+        Some(tail.into()),
+        "the created item is the selected tail"
+    );
+}
+
 #[test]
 fn a_split_that_misses_or_grazes_is_nothing() {
     let mut h = project();

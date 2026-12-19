@@ -44,6 +44,11 @@ set "ORT_DIR=%ORT%"
 set "ORT_LIB_LOCATION=%ORT%\lib"
 set "ORT_PREFER_DYNAMIC_LINK=1"
 set "GGML_NATIVE=OFF"
+rem Build whisper/ggml as shared DLLs, with one CPU backend module per
+rem x86_64 generation loaded at run time (the official bundle's build).
+rem Smaller exe and lighter final link; the DLLs are copied below.
+set "GGML_BACKEND_DL=ON"
+set "GGML_CPU_ALL_VARIANTS=ON"
 set "CMAKE_GENERATOR=Ninja"
 set "CXXFLAGS=-EHsc"
 set "RC_PATH=%SDK%\bin\%SDKV%\x64\rc.exe"
@@ -51,9 +56,24 @@ set "LIB=%MSVC%\lib\x64;%SDK%\Lib\%SDKV%\um\x64;%SDK%\Lib\%SDKV%\ucrt\x64;%ORT%\
 set "INCLUDE=%MSVC%\include;%SDK%\Include\%SDKV%\um;%SDK%\Include\%SDKV%\shared;%SDK%\Include\%SDKV%\winrt;%SDK%\Include\%SDKV%\ucrt;%FF%\include"
 set "PATH=%MSVC%\bin\Hostx64\x64;C:\llvm\bin;%CMAKE_DIR%;%NINJA_DIR%;%SDK%\bin\%SDKV%\x64;%FF%\bin;%ORT%\lib;%CARGO%;%PATH%"
 
-echo [1/3] cargo build -p concat-cli
+rem Stage 2: use LLVM lld-link when it is installed; fall back to link.exe.
+rem This only selects the linker; function and generated code are unchanged.
+where lld-link >nul 2>nul
+if not errorlevel 1 (
+  set "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link"
+  echo       Linker : lld-link
+) else (
+  echo       Linker : MSVC link.exe, lld-link not found
+)
+rem Keep at most two cargo jobs: earlier crates stay parallel for speed,
+rem while the final window crate is capped to one LLVM codegen unit in Cargo.toml.
+set "CARGO_BUILD_JOBS=2"
+
+rem Two jobs: the engine crates build at opt-level 2 here, capped to keep
+rem the concurrent LLVM codegen peak inside a 10 GB memory budget.
+echo [1/3] cargo build -p concat-cli --jobs 2
 pushd "%ROOT%\src"
-call cargo build -p concat-cli --jobs 4
+call cargo build -p concat-cli --jobs 2
 if errorlevel 1 ( popd & echo [ERROR] cargo build failed & goto :fail )
 popd
 set "EXE=%ROOT%\src\target\debug\concat-cli.exe"
@@ -64,6 +84,12 @@ if exist "%OUT%" rmdir /s /q "%OUT%"
 mkdir "%OUT%" 2>nul
 if not exist "%OUT%" ( echo [ERROR] cannot create %OUT% & goto :fail )
 copy /Y "%EXE%" "%OUT%\" >nul || goto :fail
+rem whisper/ggml shared runtime: whisper.dll, ggml*.dll and ggml-cpu-*.dll.
+copy /Y "%ROOT%\src\target\debug\whisper*.dll" "%OUT%\" >nul 2>nul
+copy /Y "%ROOT%\src\target\debug\ggml*.dll" "%OUT%\" >nul 2>nul
+dir /b "%OUT%\whisper*.dll" >nul 2>nul || ( echo [ERROR] whisper DLLs missing from %ROOT%\src\target\debug & goto :fail )
+dir /b "%OUT%\ggml*.dll" >nul 2>nul || ( echo [ERROR] ggml DLLs missing from %ROOT%\src\target\debug & goto :fail )
+dir /b "%OUT%\ggml-cpu*.dll" >nul 2>nul || ( echo [ERROR] ggml CPU backend modules missing & goto :fail )
 copy /Y "%FF%\bin\*.dll" "%OUT%\" >nul || goto :fail
 copy /Y "%ORT%\lib\*.dll" "%OUT%\" >nul || goto :fail
 rem The whole VC++ CRT folder: small, and covers imported DLLs of every DLL above.

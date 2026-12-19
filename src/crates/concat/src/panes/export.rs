@@ -14,7 +14,7 @@
 //! fields.
 
 use concat_core::Halt;
-use concat_doc::model::{ColorSpace, Frame};
+use concat_doc::model::{ColorSpace, Frame, Item, MediaKind, Model};
 use concat_host::export::{self, ExportSpec};
 use concat_media::ColorRange;
 
@@ -29,6 +29,77 @@ fn showing_frame(studio: &Studio) -> Frame {
 /// Whether a picture in this colour is HDR.
 fn is_hdr(color: &ColorSpace) -> bool {
     matches!(color, ColorSpace::Hlg | ColorSpace::Pq)
+}
+
+/// Where the resolution picker stands: the original video's own pixels, a
+/// rung of the ladder, or the typed frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resolution {
+    /// The footage's own resolution: nothing is scaled on the way out.
+    Original,
+    /// An index into `ExportPane::ladder`.
+    Rung(usize),
+    /// The typed frame.
+    Custom,
+}
+
+impl Resolution {
+    /// The picker's row for this choice: Original first, the ladder's rungs
+    /// after it, Custom last.
+    pub fn index(self, rungs: usize) -> usize {
+        match self {
+            Self::Original => 0,
+            Self::Rung(rung) => rung + 1,
+            Self::Custom => rungs + 1,
+        }
+    }
+
+    /// The choice on the picker's row `index`, out of `rungs` ladder rungs.
+    pub fn at(index: usize, rungs: usize) -> Self {
+        if index == 0 {
+            Self::Original
+        } else if index <= rungs {
+            Self::Rung(index - 1)
+        } else {
+            Self::Custom
+        }
+    }
+}
+
+/// The original video's own frame, for the sheet's "original resolution":
+/// the first moving picture on the main lane - the footage the edit is cut
+/// from - or, where there is none, the first moving picture on any lane,
+/// and the project's own size when the timeline holds no video at all.
+/// Even on both sides, as the encoder's chroma subsampling needs.
+pub(crate) fn original_size(studio: &Studio) -> (u32, u32) {
+    let doc = studio.doc();
+    let lanes = doc_view::lanes(doc);
+    let main = lanes
+        .first()
+        .and_then(|lane| doc_view::on_lane(doc, *lane).find_map(|(_, item)| source_size(doc, item)));
+    let any = doc_view::items(doc)
+        .into_iter()
+        .find_map(|(_, item)| source_size(doc, item));
+    let (width, height) = main.or(any).unwrap_or_else(|| studio.output_size());
+    even_frame(width, height)
+}
+
+/// One item's source video's own size, when it is an original moving picture
+/// whose file size the document knows.
+fn source_size(doc: &Model, item: &Item) -> Option<(u32, u32)> {
+    let media = doc_view::media(doc, doc_view::media_id(item)?)?;
+    if media.kind != MediaKind::Video || media.placeholder {
+        return None;
+    }
+    let size = media.size?;
+    Some((size.width.get(), size.height.get()))
+}
+
+/// `width` by `height` made even on both sides, within what a frame can
+/// hold: what an encoder's chroma subsampling needs.
+pub(crate) fn even_frame(width: u32, height: u32) -> (u32, u32) {
+    let side = |value: u32| (value & !1).clamp(2, concat_core::frame::MAX_SIDE);
+    (side(width), side(height))
 }
 
 use crate::format::{bytes, eta};
@@ -48,6 +119,14 @@ pub enum ExportMsg {
     /// The sheet is dismissed.
     Close,
     NameEdited(String),
+    /// A rung of the resolution ladder, or one past its end for the typed
+    /// frame. The export used to be held to the timeline's own size
+    /// (#109); picking a rung or typing a frame now sets it freely, with
+    /// the same bounds a new project's frame has.
+    ResolutionChanged(i32),
+    /// One side of the typed frame, in pixels.
+    CustomWidth(f32),
+    CustomHeight(f32),
     RateChanged(i32),
     CodecChanged(i32),
     TenBitChanged(bool),
@@ -83,7 +162,12 @@ pub struct ExportPane {
     pub open: bool,
     pub name: String,
     pub folder: String,
-    pub resolution: usize,
+    /// The resolution picked: the original video's own, a rung of the
+    /// ladder, or the typed frame in `custom_size`.
+    pub resolution: Resolution,
+    /// The frame typed when the ladder's last row (Custom) is picked,
+    /// even on both sides. The same bounds a new project's frame has.
+    pub custom_size: (u32, u32),
     pub rate: usize,
     /// The bitrate is the typed one, not the recommended one for the
     /// frame and the rate.
@@ -118,7 +202,8 @@ impl Default for ExportPane {
             open: false,
             name: "Untitled".into(),
             folder: home_folder("Movies"),
-            resolution: 2,
+            resolution: Resolution::Rung(2),
+            custom_size: (1920, 1080),
             rate: 0,
             custom: false,
             codec: 0,
@@ -152,13 +237,45 @@ impl ExportPane {
                 // and its own rate, first on the rate list. Destination
                 // folder is set when the project opens (#750 / #836): the
                 // project folder, or a Browse pick remembered for it.
-                self.resolution = Self::own_rung(studio);
+                self.resolution = Self::own_choice(studio);
+                self.custom_size = studio.output_size();
                 self.rate = 0;
                 self.footage_bpp = footage_bpp(studio);
                 self.follow_canvas(studio);
             }
             ExportMsg::Close => self.open = false,
             ExportMsg::NameEdited(name) => self.name = name,
+            // One past the ladder's end is Custom: the typed frame takes
+            // over from the rung that was showing, so switching to it
+            // never changes the size under the person's feet.
+            ExportMsg::ResolutionChanged(index) => {
+                let ladder = Self::ladder(studio);
+                let picked = Resolution::at(index.max(0) as usize, ladder.len());
+                // Switching to Custom starts from the frame that was
+                // showing, so the size under the person's feet never
+                // changes by picking it.
+                if picked == Resolution::Custom {
+                    match self.resolution {
+                        Resolution::Rung(rung) => {
+                            self.custom_size = Self::frame_for(
+                                studio,
+                                ladder[rung.min(ladder.len() - 1)],
+                            );
+                        }
+                        Resolution::Original => self.custom_size = original_size(studio),
+                        Resolution::Custom => {}
+                    }
+                }
+                self.resolution = picked;
+            }
+            ExportMsg::CustomWidth(width) => {
+                self.custom_size = crate::studio::custom_frame(width, self.custom_size.1 as f32);
+                self.resolution = Resolution::Custom;
+            }
+            ExportMsg::CustomHeight(height) => {
+                self.custom_size = crate::studio::custom_frame(self.custom_size.0 as f32, height);
+                self.resolution = Resolution::Custom;
+            }
             ExportMsg::RateChanged(index) => {
                 self.rate = (index.max(0) as usize).min(Self::rates(studio).len() - 1);
             }
@@ -264,7 +381,7 @@ impl ExportPane {
     /// The resolution ladder for this project: the standard short sides,
     /// with the project's own among them where it is not already - a
     /// custom frame has its own rung - from largest to smallest.
-    fn ladder(studio: &Studio) -> Vec<u32> {
+    pub(crate) fn ladder(studio: &Studio) -> Vec<u32> {
         let mut rungs: Vec<u32> = EXPORT_SHORT_SIDES.to_vec();
         let own = Self::own_short(studio);
         if !rungs.contains(&own) {
@@ -321,19 +438,20 @@ impl ExportPane {
     }
 
     /// The rung of the ladder that is the project's own size: the one
-    /// the sheet lets be picked, since an edit exports at the size it was
+    /// the sheet opens on, since an edit exports at the size it was
     /// cut at. https://github.com/jub0t/Concat/issues/109
-    fn own_rung(studio: &Studio) -> usize {
+    fn own_choice(studio: &Studio) -> Resolution {
         let own = Self::own_short(studio);
-        Self::ladder(studio)
+        let rung = Self::ladder(studio)
             .iter()
             .position(|rung| *rung == own)
-            .unwrap_or(0)
+            .unwrap_or(0);
+        Resolution::Rung(rung)
     }
 
     /// `short` scaled along the project's aspect and rounded to even
     /// dimensions, which is what the encoder's chroma subsampling needs.
-    fn frame_for(studio: &Studio, short: u32) -> (u32, u32) {
+    pub(crate) fn frame_for(studio: &Studio, short: u32) -> (u32, u32) {
         let (project_w, project_h) = studio.output_size();
         let (project_w, project_h) = (project_w.max(1) as f64, project_h.max(1) as f64);
         let even = |side: f64| ((side / 2.0).round() as u32 * 2).max(2);
@@ -344,12 +462,18 @@ impl ExportPane {
         }
     }
 
-    /// The frame the export renders at: the sheet's rung of the ladder,
-    /// along the project's aspect.
+    /// The frame the export renders at: the original video's own size, the
+    /// sheet's rung of the ladder along the project's aspect, or the typed
+    /// frame on Custom.
     pub fn size(&self, studio: &Studio) -> (u32, u32) {
-        let ladder = Self::ladder(studio);
-        let short = ladder[self.resolution.min(ladder.len() - 1)];
-        Self::frame_for(studio, short)
+        match self.resolution {
+            Resolution::Original => original_size(studio),
+            Resolution::Custom => self.custom_size,
+            Resolution::Rung(rung) => {
+                let ladder = Self::ladder(studio);
+                Self::frame_for(studio, ladder[rung.min(ladder.len().saturating_sub(1))])
+            }
+        }
     }
 
     /// The bitrate the file is written at, in kbps: the typed one, or the
@@ -669,15 +793,18 @@ impl ExportPane {
                 tf("export.contentsClips", &[&clips])
             }
             .into(),
-            resolution: self.resolution as i32,
+            resolution: self.resolution.index(Self::ladder(studio).len()) as i32,
+            custom_resolution: self.resolution == Resolution::Custom,
+            custom_width: self.custom_size.0 as f32,
+            custom_height: self.custom_size.1 as f32,
             resolutions: {
-                let sizes: Vec<SharedString> = Self::ladder(studio)
-                    .iter()
-                    .map(|rung| {
-                        let (width, height) = Self::frame_for(studio, *rung);
-                        format!("{width} × {height}").into()
-                    })
-                    .collect();
+                let mut sizes: Vec<SharedString> =
+                    vec![t("export.originalResolution").into()];
+                sizes.extend(Self::ladder(studio).iter().map(|rung| {
+                    let (width, height) = Self::frame_for(studio, *rung);
+                    format!("{width} × {height}").into()
+                }));
+                sizes.push(t("common.custom").into());
                 ModelRc::new(VecModel::from(sizes))
             },
             rate: self.rate as i32,
@@ -782,7 +909,7 @@ impl ExportPane {
 /// upload rung for the frame, or the footage's own richness
 /// (`footage_bpp`, see [`footage_bpp`]) where that is more, up to twice
 /// the rung. Rounded to half a megabit.
-fn recommended_kbps(
+pub(crate) fn recommended_kbps(
     (width, height): (u32, u32),
     fps: f32,
     factor: f32,
@@ -874,7 +1001,7 @@ fn writable(codec: concat_media::VideoCodec) -> bool {
 /// the quote and the wildcards, the angle brackets and the bar - on every
 /// platform, so a project's export is named the same wherever it is
 /// opened; a control character is refused with them.
-fn file_name(typed: &str) -> Option<String> {
+pub(crate) fn file_name(typed: &str) -> Option<String> {
     let name = typed.trim();
     if name.is_empty() || name.chars().all(|c| c == '.') {
         return None;

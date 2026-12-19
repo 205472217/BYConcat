@@ -38,9 +38,12 @@ export struct ExportData {
     contents: string,
     resolution: int,
     /// the resolution ladder as this project would come out at each
-    /// rung - "1080 × 1920" on a 9:16 edit - with its names, and which
-    /// rungs cannot be picked: every one but the timeline's own
+    /// rung - "1080 × 1920" on a 9:16 edit - and Custom as its last row
     resolutions: [string],
+    /// the last row (Custom) is picked: the two typed sides show
+    custom-resolution: bool,
+    custom-width: float,
+    custom-height: float,
     rate: int,
     /// the rates offered, the timeline's own first, with its name under
     /// it; the export is at the timeline's rate unless another is picked
@@ -297,6 +300,9 @@ component OutputSection inherits DialogSection {
     in property <ExportData> data;
 
     callback rate-changed(index: int);
+    callback resolution-changed(index: int);
+    callback custom-width-edited(width: float);
+    callback custom-height-edited(height: float);
     callback bitrate-changed(mbps: float);
     callback codec-changed(index: int);
     callback ten-bit-changed(on: bool);
@@ -304,19 +310,50 @@ component OutputSection inherits DialogSection {
 
     title: I18n.t("export.output");
 
+    // The frame the file is written at. It opens on the timeline's own
+    // size, but every rung of the ladder is now a choice, and Custom
+    // takes a typed frame with the same bounds a new project's has.
     DialogRow {
         label: I18n.t("export.resolution");
-        // The timeline's own size, which is the size it exports at: a
-        // 9:16 edit is 1080 × 1920. A fact, not a choice.
-        // https://github.com/jub0t/Concat/issues/109
+        Select {
+            current: root.data.resolution;
+            options: root.data.resolutions;
+            changed(index) => { root.resolution-changed(index); }
+        }
+    }
+
+    // Each side even and within 16 to 8192: Rust rounds what is typed to
+    // the nearest frame the project can hold (custom_frame in studio.rs),
+    // exactly as the new-project sheet does.
+    if root.data.custom-resolution: DialogRow {
+        label: I18n.t("common.custom");
         HorizontalLayout {
-            alignment: end;
+            spacing: 8px;
+
+            NumberField {
+                width: 96px;
+                value: root.data.custom-width;
+                minimum: 16;
+                maximum: 8192;
+                step: 2;
+                unit: "W";
+                changed(value) => { root.custom-width-edited(value); }
+            }
+
             Text {
-                text: root.data.resolutions[root.data.resolution];
-                color: Theme.fg;
-                font-family: Theme.font-technical;
-                font-size: Theme.fs;
+                text: "×";
+                color: Theme.fg-dim;
                 vertical-alignment: center;
+            }
+
+            NumberField {
+                width: 96px;
+                value: root.data.custom-height;
+                minimum: 16;
+                maximum: 8192;
+                step: 2;
+                unit: "H";
+                changed(value) => { root.custom-height-edited(value); }
             }
         }
     }
@@ -600,6 +637,9 @@ export component ExportDialog inherits Rectangle {
     callback name-edited(name: string);
     callback browse();
     callback rate-changed(index: int);
+    callback resolution-changed(index: int);
+    callback custom-width-edited(width: float);
+    callback custom-height-edited(height: float);
     callback codec-changed(index: int);
     callback ten-bit-changed(on: bool);
     callback hdr-changed(on: bool);
@@ -735,6 +775,9 @@ export component ExportDialog inherits Rectangle {
                             data: root.data;
                             bitrate-changed(mbps) => { root.bitrate-changed(mbps); }
                             rate-changed(index) => { root.rate-changed(index); }
+                            resolution-changed(index) => { root.resolution-changed(index); }
+                            custom-width-edited(width) => { root.custom-width-edited(width); }
+                            custom-height-edited(height) => { root.custom-height-edited(height); }
                             codec-changed(index) => { root.codec-changed(index); }
                             ten-bit-changed(on) => { root.ten-bit-changed(on); }
                             hdr-changed(on) => { root.hdr-changed(on); }
@@ -774,6 +817,9 @@ export component ExportDialog inherits Rectangle {
                                 data: root.data;
                                 bitrate-changed(mbps) => { root.bitrate-changed(mbps); }
                                 rate-changed(index) => { root.rate-changed(index); }
+                                resolution-changed(index) => { root.resolution-changed(index); }
+                                custom-width-edited(width) => { root.custom-width-edited(width); }
+                                custom-height-edited(height) => { root.custom-height-edited(height); }
                                 codec-changed(index) => { root.codec-changed(index); }
                                 ten-bit-changed(on) => { root.ten-bit-changed(on); }
                                 hdr-changed(on) => { root.hdr-changed(on); }
@@ -809,6 +855,9 @@ export component ExportDialog inherits Rectangle {
                                 data: root.data;
                                 bitrate-changed(mbps) => { root.bitrate-changed(mbps); }
                                 rate-changed(index) => { root.rate-changed(index); }
+                                resolution-changed(index) => { root.resolution-changed(index); }
+                                custom-width-edited(width) => { root.custom-width-edited(width); }
+                                custom-height-edited(height) => { root.custom-height-edited(height); }
                                 codec-changed(index) => { root.codec-changed(index); }
                                 ten-bit-changed(on) => { root.ten-bit-changed(on); }
                                 hdr-changed(on) => { root.hdr-changed(on); }

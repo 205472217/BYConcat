@@ -1962,6 +1962,12 @@ impl Studio {
             |data| app.set_export(data),
         );
         set_changed(
+            app.get_batch_split(),
+            self.batch_split.data(self),
+            same_batch_split,
+            |data| app.set_batch_split(data),
+        );
+        set_changed(
             app.get_settings(),
             self.settings.data(self),
             same_settings,

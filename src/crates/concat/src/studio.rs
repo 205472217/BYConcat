@@ -1055,6 +1055,7 @@ same_with_models! {
     same_transition_choice: crate::ui::TransitionChoiceData => options, values;
     same_key_row: crate::ui::KeyRowData => keys;
     same_export: crate::ui::ExportData => resolutions, rates, rate_details;
+    same_batch_split: crate::ui::BatchSplitData => resolutions;
     same_settings: crate::ui::SettingsData => shortcuts;
     same_relink: crate::ui::RelinkData => items;
     same_start: crate::ui::StartData => rate_options;
@@ -1166,6 +1167,7 @@ pub struct Studio {
 
     // ── the sheets and menus ──
     pub export: crate::panes::export::ExportPane,
+    pub batch_split: crate::panes::batch_split::BatchSplitPane,
     pub settings: crate::panes::settings::SettingsPane,
     pub relink: crate::panes::relink::RelinkPane,
     /// The notice that part of the project cannot be shown, held back while
@@ -2910,6 +2912,10 @@ pub enum Confirm {
     RemoveTrack { lane: LaneId },
     /// Exporting over a file that is already at `path`.
     ReplaceExport { path: String },
+    /// Batch split would replace files already in the folder. `first` is
+    /// the one the question names; `paths` is the whole run, kept only so
+    /// the answer knows a run was waiting.
+    ReplaceBatchSplit { paths: Vec<String>, first: String },
     /// Writing subtitles over a file at `path` that the save dialog never
     /// asked about: `.srt` was added to the name it was given.
     ReplaceSubtitles { path: String },
@@ -3078,6 +3084,7 @@ impl Studio {
             settings_held: None,
             monitor: crate::panes::monitor::MonitorPane::default(),
             export: Default::default(),
+            batch_split: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),
             unread_pending: None,

@@ -91,6 +91,7 @@ use dock::{Dock, SEAT_MIN_GRAB, SEAT_MIN_H, SEAT_MIN_W};
 use host::{Host, Shell};
 use panes::Msg;
 use panes::account::AccountMsg;
+use panes::batch_split::BatchSplitMsg;
 use panes::captions::CaptionsMsg;
 use panes::export::ExportMsg;
 use panes::media_bin::MediaMsg;
@@ -2436,6 +2437,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_export_clicked(on_window!(|state| {
         state.handle(Msg::Export(ExportMsg::Open));
     }));
+    app.on_batch_split_clicked(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Open));
+    }));
     app.on_open_settings(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::Open));
     }));
@@ -2580,6 +2584,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     app.on_export_rate_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Export(ExportMsg::RateChanged(index)));
     }));
+    app.on_export_resolution_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Export(ExportMsg::ResolutionChanged(index)));
+    }));
+    app.on_export_custom_width_edited(on_window!(|state, width: f32| {
+        state.handle(Msg::Export(ExportMsg::CustomWidth(width)));
+    }));
+    app.on_export_custom_height_edited(on_window!(|state, height: f32| {
+        state.handle(Msg::Export(ExportMsg::CustomHeight(height)));
+    }));
     app.on_export_codec_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Export(ExportMsg::CodecChanged(index)));
     }));
@@ -2606,6 +2619,38 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_export_start(on_window!(|state| {
         state.handle(Msg::Export(ExportMsg::Start));
+    }));
+
+    // ── batch split ──
+    app.on_batch_split_closed(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Close));
+    }));
+    app.on_batch_split_mode_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::ModeChanged(index)));
+    }));
+    app.on_batch_split_resolution_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::ResolutionChanged(index)));
+    }));
+    app.on_batch_split_custom_width_edited(on_window!(|state, width: f32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::CustomWidth(width)));
+    }));
+    app.on_batch_split_custom_height_edited(on_window!(|state, height: f32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::CustomHeight(height)));
+    }));
+    app.on_batch_split_browse(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Browse));
+    }));
+    app.on_batch_split_begin(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Start));
+    }));
+    app.on_batch_split_cancel(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Cancel));
+    }));
+    app.on_batch_split_again(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Again));
+    }));
+    app.on_batch_split_reveal(on_window!(|state| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::Reveal));
     }));
 
     // ── settings ──
