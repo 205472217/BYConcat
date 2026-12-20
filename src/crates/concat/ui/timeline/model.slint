@@ -79,14 +79,14 @@ export struct TrackData {
 
 /// A media item's filmstrip and the window of it one clip shows.
 ///
-/// The strip is one picture holding `frames` frames side by side, each
-/// `frame-width` wide and `height` tall in the picture's own pixels. `start`
-/// and `span` are fractions of the footage: where the clip's cut begins and
-/// how much it covers, so the lane can pick the frame under any tile with
-/// one multiplication and never needs to know about speed or source time.
+/// The strip is the footage's frames, one picture each and in order:
+/// every picture is `frame-width` wide and `height` tall in its own
+/// pixels. `start` and `span` are fractions of the footage: where the
+/// clip's cut begins and how much it covers, so the lane can pick the
+/// frame under any tile with one multiplication and never needs to know
+/// about speed or source time.
 export struct StripData {
-    image: image,
-    frames: int,
+    images: [image],
     frame-width: int,
     height: int,
     start: float,

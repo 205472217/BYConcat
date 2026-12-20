@@ -327,9 +327,9 @@ component Clip inherits Rectangle {
         // and each tile shows the frame under the midpoint of as much of it
         // as is in the clip: the clip covers `span` of the footage from
         // `start`, so a tile a fraction f along the clip wants the frame at
-        // start + span * f. Every tile is one Image with a source clip, so
-        // a zoom changes how many tiles there are and which frame each
-        // picks, never the picture itself.
+        // start + span * f. Every frame is an image of its own, picked by
+        // index, so a zoom changes how many tiles there are and which frame
+        // each picks, never the pictures themselves.
         //
         // The midpoint of the *visible* part, not of the tile. The last
         // tile runs past the clip's edge, and a clip narrower than one tile
@@ -342,7 +342,7 @@ component Clip inherits Rectangle {
         // Drawn at any width. A clip narrower than a tile shows the left
         // of one frame, cut where the clip ends - a sliver of the picture
         // is still the picture, and the well it would leave showing is not.
-        if root.item.strip.frames > 0 && root.width > 0px: Rectangle {
+        if root.item.strip.images.length > 0 && root.width > 0px: Rectangle {
             x: 0;
             y: 0;
             width: parent.width;
@@ -374,15 +374,11 @@ component Clip inherits Rectangle {
                 y: 0;
                 width: parent.tile-w;
                 height: parent.height;
-                source: root.item.strip.image;
-                image-fit: fill;
-                source-clip-x: Math.clamp(
-                    Math.floor(root.item.strip.frames
+                source: root.item.strip.images[Math.clamp(
+                    Math.floor(root.item.strip.images.length
                         * (root.item.strip.start + root.item.strip.span * parent.at(parent.first-tile + j))),
-                    0, root.item.strip.frames - 1) * root.item.strip.frame-width;
-                source-clip-y: 0;
-                source-clip-width: root.item.strip.frame-width;
-                source-clip-height: root.item.strip.height;
+                    0, root.item.strip.images.length - 1)];
+                image-fit: fill;
             }
         }
 
@@ -390,7 +386,7 @@ component Clip inherits Rectangle {
         // way a bin card does — faint and large, so it reads as a placeholder
         // and not as a badge.
         if (root.item.kind == ClipKind.video || root.item.kind == ClipKind.image)
-            && root.item.strip.frames == 0 && root.width > 40px: Icon {
+            && root.item.strip.images.length == 0 && root.width > 40px: Icon {
             x: (parent.width - self.width) / 2;
             y: ((root.banded ? root.frames-h : parent.height) - self.height) / 2;
             glyph: root.badge;

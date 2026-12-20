@@ -472,6 +472,20 @@ pub fn write_artwork(project: &str, key: &str, bytes: &[u8]) -> Result<(), Strin
 /// single keyframe could plausibly cover several tiles.
 const STRIP_SEQUENTIAL_FRAMES: f64 = 3000.0;
 
+/// How many seconds of footage one filmstrip frame stands for, and the
+/// most frames one strip may hold.
+pub const STRIP_SECONDS_PER_FRAME: f64 = 5.0;
+pub const STRIP_MAX_FRAMES: u32 = 1024;
+
+/// The frames a filmstrip covering `seconds` of footage holds: one per
+/// five seconds, at least one, and never more than [`STRIP_MAX_FRAMES`].
+pub fn strip_frames(seconds: f64) -> u32 {
+    if seconds.is_nan() || seconds <= 0.0 {
+        return 1;
+    }
+    ((seconds / STRIP_SECONDS_PER_FRAME).floor() as u32).clamp(1, STRIP_MAX_FRAMES)
+}
+
 /// Renders a strip of evenly spaced frames from a video as one picture.
 ///
 /// One image rather than N, because the timeline draws the frames as slices
@@ -488,7 +502,7 @@ pub fn filmstrip(path: &str, count: u32, height: u32) -> Result<Frame, String> {
 /// `to`, in seconds - rather than the whole of it.
 ///
 /// This is what a clip cut down to a few seconds of a long file tiles its
-/// body with: the file's own strip has one frame per twenty-fourth of the
+/// body with: the file's own strip has a frame every five seconds of its
 /// footage, and a cut shorter than that is that one frame repeated to the
 /// end of the clip. The window is held inside the file, and never shorter
 /// than a frame per tile, which is the finest the file can show.
@@ -505,7 +519,7 @@ pub fn filmstrip_between(
     count: u32,
     height: u32,
 ) -> Result<Frame, String> {
-    let count = count.clamp(1, 60);
+    let count = count.clamp(1, STRIP_MAX_FRAMES);
     let height = height.clamp(16, 240);
 
     let info = concat_media::probe(path).map_err(describe)?;
@@ -721,11 +735,11 @@ pub fn window_start(level: u32, cell: u32) -> f64 {
 ///
 /// `start` and `span` are the cut as fractions of the footage, `duration`
 /// the footage in seconds. The level is the finest whose half-cell still
-/// holds the cut, so the cut covers at least half the strip it is drawn
-/// from and at least twelve of its frames; it stops at the level where a
-/// cell is a second long, under which the file has no more pictures to
-/// give, and at [`WINDOW_LEVELS`] regardless. Cuts over a quarter of the
-/// footage get no cell: the file's strip has six or more frames across them.
+/// holds the cut, so the cut covers at least half the cell it is drawn
+/// from; it stops at the level where a cell is a second long, under which
+/// the file has no more pictures to give, and at [`WINDOW_LEVELS`]
+/// regardless. Cuts over a quarter of the footage get no cell: the file's
+/// own strip covers them.
 pub fn strip_window(start: f64, span: f64, duration: f64) -> Option<(u32, u32)> {
     if span.is_nan() || span <= 0.0 || duration.is_nan() || duration <= 1.0 {
         return None;
@@ -1625,5 +1639,16 @@ mod tests {
         assert_eq!(small_frozen.size, concat_doc::model::Size::new(320, 180));
 
         let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn a_filmstrip_has_a_frame_for_every_five_seconds_up_to_the_cap() {
+        assert_eq!(strip_frames(0.0), 1);
+        assert_eq!(strip_frames(4.9), 1);
+        assert_eq!(strip_frames(10.0), 2);
+        assert_eq!(strip_frames(3600.0), 720);
+        assert_eq!(strip_frames(6000.0), STRIP_MAX_FRAMES);
+        assert_eq!(strip_frames(f64::NAN), 1);
+        assert_eq!(strip_frames(f64::INFINITY), STRIP_MAX_FRAMES);
     }
 }

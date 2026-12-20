@@ -170,7 +170,7 @@ impl Studio {
             // recreated on every project open.
             let mut missing = self.missing_art(&id, &kind, has_audio);
             if missing.poster || missing.strip {
-                let cached = cached_media_art(&project_path, &id, &path, kind.clone());
+                let cached = cached_media_art(&project_path, &id, &path, kind.clone(), duration);
                 if let Some(image) = cached.thumbnail {
                     self.media.thumbs.insert(id.clone(), image);
                 }
@@ -217,7 +217,7 @@ impl Studio {
             if missing.strip {
                 self.art_pending.insert(strip_key(&id));
                 spawn_art(
-                    move || media_strip(id, path, project, range),
+                    move || media_strip(id, path, project, range, duration),
                     |studio, _, _, art: MediaArt| {
                         let key = strip_key(&art.id);
                         studio.art_pending.remove(&key);
@@ -317,6 +317,7 @@ impl Studio {
             level: u32,
             cell: u32,
             duration: f64,
+            frames: u32,
         }
         let mut shown: HashSet<String> = HashSet::new();
         let mut wanted: Vec<Want> = Vec::new();
@@ -339,6 +340,9 @@ impl Studio {
             let Some((level, cell)) = strip_window(start, span, duration) else {
                 continue;
             };
+            // The cell's strip holds one frame per five seconds of the
+            // footage the cell spans - the same density as the file's own.
+            let frames = concat_host::media::strip_frames(window_span(level) * duration);
             let id = media.to_string();
             let key = window_key(&id, level, cell);
             if !shown.insert(key.clone())
@@ -354,6 +358,7 @@ impl Studio {
                 level,
                 cell,
                 duration,
+                frames,
             });
         }
         if self.windows.len() > WINDOWS_KEPT {
@@ -367,8 +372,9 @@ impl Studio {
                 level,
                 cell,
                 duration,
+                frames,
             } = want;
-            if let Some(strip) = cached_window_art(&project_path, &id, &path, level, cell) {
+            if let Some(strip) = cached_window_art(&project_path, &id, &path, level, cell, frames) {
                 self.windows.insert(key, strip.into());
                 continue;
             }
@@ -445,8 +451,7 @@ impl Studio {
             }
         }
         StripData {
-            image: strip.image.clone(),
-            frames: strip.frames,
+            images: strip.images.clone(),
             frame_width: strip.frame_width,
             height: strip.height,
             start: start as f32,

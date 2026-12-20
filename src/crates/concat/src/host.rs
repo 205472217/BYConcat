@@ -706,6 +706,36 @@ pub fn image_of(frame: &concat_core::frame::Frame) -> slint::Image {
     slint::Image::from_rgba8(buffer)
 }
 
+/// One frame's slice of a filmstrip's picture, as a Slint image of its own:
+/// `width` pixels from `x` across, `height` pixels down.
+pub fn image_slice_of(
+    frame: &concat_core::frame::Frame,
+    x: u32,
+    width: u32,
+    height: u32,
+) -> slint::Image {
+    let width = width.min(frame.width().saturating_sub(x));
+    let height = height.min(frame.height());
+    if width == 0 || height == 0 {
+        return slint::Image::default();
+    }
+    let stride = frame.width() as usize * 4;
+    let start = x as usize * 4;
+    let row = width as usize * 4;
+    let pixels = frame.pixels();
+    let mut cropped = Vec::with_capacity(row * height as usize);
+    for y in 0..height as usize {
+        let at = y * stride + start;
+        cropped.extend_from_slice(&pixels[at..at + row]);
+    }
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        &cropped,
+        width,
+        height,
+    );
+    slint::Image::from_rgba8(buffer)
+}
+
 /// The picture at `path`, if it can be read, as a Slint image. A file that
 /// is not there is `None` without a word: Slint prints every load that
 /// fails, and a cached picture not drawn yet is the expected case, not a
@@ -719,10 +749,8 @@ pub fn image_at(path: &std::path::Path) -> Option<slint::Image> {
 
 /// A filmstrip restored from the project's artwork cache.
 pub struct CachedStrip {
-    /// The strip image.
-    pub image: slint::Image,
-    /// How many frames the picture holds.
-    pub frames: u32,
+    /// Every frame, one picture each, in order.
+    pub images: Vec<slint::Image>,
     /// One frame's width in the picture's pixels.
     pub frame_width: u32,
     /// The picture's height in pixels.
@@ -742,7 +770,13 @@ pub struct CachedMediaArt {
 /// The cache key includes the media id plus the source file's size and mtime,
 /// so replacing a file with the same project media id naturally misses and
 /// regenerates fresh artwork.
-pub fn cached_media_art(project: &str, id: &str, path: &str, kind: MediaKind) -> CachedMediaArt {
+pub fn cached_media_art(
+    project: &str,
+    id: &str,
+    path: &str,
+    kind: MediaKind,
+    seconds: Option<f64>,
+) -> CachedMediaArt {
     if kind == MediaKind::Audio {
         return CachedMediaArt {
             thumbnail: None,
@@ -755,30 +789,83 @@ pub fn cached_media_art(project: &str, id: &str, path: &str, kind: MediaKind) ->
 
     let thumbnail = image_at(&dir.join(format!("{stem}.thumb.jpg")));
 
-    let strip = std::fs::read_dir(&dir).ok().and_then(|entries| {
-        let prefix = format!("{stem}.strip.");
-        entries.filter_map(Result::ok).find_map(|entry| {
-            let name = entry.file_name();
-            let name = name.to_str()?;
-            let rest = name.strip_prefix(&prefix)?.strip_suffix(".jpg")?;
-            let mut parts = rest.split('.');
-            let frames: u32 = parts.next()?.parse().ok()?;
-            let frame_width: u32 = parts.next()?.parse().ok()?;
-            let height: u32 = parts.next()?.parse().ok()?;
-            if parts.next().is_some() {
-                return None;
-            }
-            let image = image_at(&entry.path())?;
-            Some(CachedStrip {
-                image,
-                frames,
-                frame_width,
-                height,
-            })
-        })
-    });
+    // A still's strip is its only picture, one frame; footage's has a frame
+    // per five seconds - see `media::strip_frames`.
+    let frames = if kind == MediaKind::Image {
+        1
+    } else {
+        media::strip_frames(seconds.unwrap_or(0.0))
+    };
+    let strip = cached_strip(&dir, &format!("{stem}.strip."), frames);
 
     CachedMediaArt { thumbnail, strip }
+}
+
+/// Reads one strip's cached frames, one JPEG each:
+/// `{prefix}{frames}.{frame_width}.{height}.{index}.jpg`.
+///
+/// A strip missing a frame, or with a frame that will not load, is a miss.
+fn cached_strip(dir: &std::path::Path, prefix: &str, frames: u32) -> Option<CachedStrip> {
+    let mut entries: Vec<(u32, u32, u32, std::path::PathBuf)> = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()? {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(rest) = name
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(".jpg"))
+        else {
+            continue;
+        };
+        let mut parts = rest.split('.');
+        let (Some(frames_text), Some(width_text), Some(height_text), Some(index_text), None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            continue;
+        };
+        let (Ok(name_frames), Ok(width), Ok(height), Ok(index)) = (
+            frames_text.parse::<u32>(),
+            width_text.parse::<u32>(),
+            height_text.parse::<u32>(),
+            index_text.parse::<u32>(),
+        ) else {
+            continue;
+        };
+        if name_frames != frames || index >= frames || width == 0 || height == 0 {
+            continue;
+        }
+        entries.push((width, height, index, entry.path()));
+    }
+    let mut shapes: Vec<(u32, u32)> = Vec::new();
+    for (width, height, _, _) in &entries {
+        if !shapes.contains(&(*width, *height)) {
+            shapes.push((*width, *height));
+        }
+    }
+    for (frame_width, height) in shapes {
+        let mut paths: Vec<Option<&std::path::Path>> = vec![None; frames as usize];
+        for (width, entry_height, index, path) in &entries {
+            if *width == frame_width && *entry_height == height {
+                paths[*index as usize] = Some(path.as_path());
+            }
+        }
+        let Some(paths) = paths.into_iter().collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        let images: Vec<slint::Image> = paths.iter().filter_map(|path| image_at(path)).collect();
+        if images.len() == frames as usize {
+            return Some(CachedStrip {
+                images,
+                frame_width,
+                height,
+            });
+        }
+    }
+    None
 }
 
 fn art_cache_dir(project: &str) -> std::path::PathBuf {
@@ -835,9 +922,34 @@ fn save_media_art_cache(
 
     if let Some((frame, frames)) = strip {
         let frames = frames.max(1);
-        let frame_width = frame.width() / frames;
-        let name = format!("{stem}.strip.{frames}.{frame_width}.{}.jpg", frame.height());
-        let _ = save_frame_jpeg(&dir.join(name), frame, 78);
+        let frame_width = (frame.width() / frames).max(1);
+        let prefix = format!("{stem}.strip.{frames}.{frame_width}.{}.", frame.height());
+        save_strip_frames(&dir, &prefix, frame, frames, 78);
+    }
+}
+
+/// Writes one strip's frames as one JPEG each, named
+/// `{prefix}{index}.jpg`.
+fn save_strip_frames(
+    dir: &std::path::Path,
+    prefix: &str,
+    frame: &concat_core::frame::Frame,
+    frames: u32,
+    quality: u8,
+) {
+    let frames = frames.max(1);
+    let frame_width = (frame.width() / frames).max(1);
+    let height = frame.height();
+    for index in 0..frames {
+        let path = dir.join(format!("{prefix}{index}.jpg"));
+        let _ = save_frame_slice_jpeg(
+            &path,
+            frame,
+            index * frame_width,
+            frame_width,
+            height,
+            quality,
+        );
     }
 }
 
@@ -846,20 +958,33 @@ fn save_frame_jpeg(
     frame: &concat_core::frame::Frame,
     quality: u8,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let mut rgb = Vec::with_capacity(frame.width() as usize * frame.height() as usize * 3);
-    for pixel in frame.pixels().chunks_exact(4) {
-        rgb.extend_from_slice(&pixel[..3]);
+    save_frame_slice_jpeg(path, frame, 0, frame.width(), frame.height(), quality)
+}
+
+/// Encodes the `width` × `height` slice of `frame` starting at `x` as a
+/// JPEG, so no picture ever gets wider than one frame.
+fn save_frame_slice_jpeg(
+    path: &std::path::Path,
+    frame: &concat_core::frame::Frame,
+    x: u32,
+    width: u32,
+    height: u32,
+    quality: u8,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let stride = frame.width() as usize;
+    let pixels = frame.pixels();
+    let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+    for y in 0..height as usize {
+        let at = (y * stride + x as usize) * 4;
+        for pixel in pixels[at..at + width as usize * 4].chunks_exact(4) {
+            rgb.extend_from_slice(&pixel[..3]);
+        }
     }
 
     let file = std::fs::File::create(path)?;
     let mut writer = std::io::BufWriter::new(file);
     let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, quality);
-    encoder.encode(
-        &rgb,
-        frame.width(),
-        frame.height(),
-        image::ColorType::Rgb8.into(),
-    )?;
+    encoder.encode(&rgb, width, height, image::ColorType::Rgb8.into())?;
     Ok(())
 }
 
@@ -875,32 +1000,11 @@ pub fn cached_window_art(
     path: &str,
     level: u32,
     cell: u32,
+    frames: u32,
 ) -> Option<CachedStrip> {
     let dir = art_cache_dir(project);
     let stem = art_cache_stem(id, path);
-    let prefix = format!("{stem}.win.{level}.{cell}.");
-    std::fs::read_dir(&dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .find_map(|entry| {
-            let name = entry.file_name();
-            let name = name.to_str()?;
-            let rest = name.strip_prefix(&prefix)?.strip_suffix(".jpg")?;
-            let mut parts = rest.split('.');
-            let frames: u32 = parts.next()?.parse().ok()?;
-            let frame_width: u32 = parts.next()?.parse().ok()?;
-            let height: u32 = parts.next()?.parse().ok()?;
-            if parts.next().is_some() {
-                return None;
-            }
-            let image = image_at(&entry.path())?;
-            Some(CachedStrip {
-                image,
-                frames,
-                frame_width,
-                height,
-            })
-        })
+    cached_strip(&dir, &format!("{stem}.win.{level}.{cell}."), frames)
 }
 
 fn save_window_art_cache(
@@ -918,12 +1022,12 @@ fn save_window_art_cache(
     }
     let stem = art_cache_stem(id, path);
     let frames = frames.max(1);
-    let frame_width = frame.width() / frames;
-    let name = format!(
-        "{stem}.win.{level}.{cell}.{frames}.{frame_width}.{}.jpg",
+    let frame_width = (frame.width() / frames).max(1);
+    let prefix = format!(
+        "{stem}.win.{level}.{cell}.{frames}.{frame_width}.{}.",
         frame.height()
     );
-    let _ = save_frame_jpeg(&dir.join(name), frame, 78);
+    save_strip_frames(&dir, &prefix, frame, frames, 78);
 }
 
 /// The strip of one cell of a media item, decoded on a worker.
@@ -948,9 +1052,10 @@ pub fn window_art(
 ) -> WindowArt {
     let from = window_start(level, cell) * duration;
     let to = from + window_span(level) * duration;
-    let strip = media::filmstrip_between(&path, from, to, STRIP_FRAMES, STRIP_HEIGHT)
+    let frames = media::strip_frames(to - from);
+    let strip = media::filmstrip_between(&path, from, to, frames, STRIP_HEIGHT)
         .ok()
-        .map(|frame| (frame, STRIP_FRAMES));
+        .map(|frame| (frame, frames));
     if let Some((frame, frames)) = &strip {
         save_window_art_cache(&project, &id, &path, level, cell, frame, *frames);
     }
@@ -995,12 +1100,10 @@ pub struct MediaArt {
     pub strip: Option<(concat_core::frame::Frame, u32)>,
 }
 
-/// Frames in a filmstrip, and the strip's height in logical pixels.
-///
-/// Twenty-four across a file is enough that a clip a few seconds long
-/// shows different pictures along its length; the height is the tallest
-/// lane's body, so the lanes never upscale it.
-const STRIP_FRAMES: u32 = 24;
+/// A filmstrip's height in logical pixels: the tallest lane's body, so the
+/// lanes never upscale it. The number of frames comes from the footage's
+/// length - one per five seconds, up to [`media::STRIP_MAX_FRAMES`]; see
+/// [`media::strip_frames`].
 const STRIP_HEIGHT: u32 = 64;
 
 /// How wide a card's picture is decoded: about twice the card, for a
@@ -1087,15 +1190,17 @@ pub fn media_strip(
     path: String,
     project: String,
     range: Option<concat_media::ColorRange>,
+    duration: Option<f64>,
 ) -> MediaArt {
     // The filmstrip reads the proxy where the file has one: the tiles are
     // small, and a 4K file's frames cost more than they show.
     let strip_source = concat_host::proxy::existing(std::path::Path::new(&project), &path, range)
         .map(|proxy| proxy.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.clone());
-    let strip = media::filmstrip(&strip_source, STRIP_FRAMES, STRIP_HEIGHT)
+    let frames = media::strip_frames(duration.unwrap_or(0.0));
+    let strip = media::filmstrip(&strip_source, frames, STRIP_HEIGHT)
         .ok()
-        .map(|frame| (frame, STRIP_FRAMES));
+        .map(|frame| (frame, frames));
     if let Some((frame, frames)) = &strip {
         save_media_art_cache(&project, &id, &path, None, Some((frame, *frames)));
     }

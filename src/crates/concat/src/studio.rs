@@ -107,7 +107,7 @@ use crate::format::{
 use crate::grading;
 use crate::host::{
     CachedStrip, Host, MediaArt, MediaPoster, WindowArt, cached_media_art, cached_window_art,
-    image_at, image_of, media_peaks, media_poster, media_strip, on_ui_in_project, spawn, spawn_art,
+    image_at, image_of, image_slice_of, media_peaks, media_poster, media_strip, on_ui_in_project, spawn, spawn_art,
     spawn_in_project, spawn_long, spawn_long_in_project, spawn_poster, spawn_strip, spawn_wave,
     strip_window, window_art, window_span, window_start,
 };
@@ -159,10 +159,8 @@ const TRANSITION_DURATION: f32 = 1.0;
 
 /// One media item's filmstrip, as the lanes tile it.
 pub struct Strip {
-    /// Every sampled frame side by side.
-    pub image: slint::Image,
-    /// How many frames the picture holds.
-    pub frames: i32,
+    /// Every sampled frame, each a picture of its own.
+    pub images: slint::ModelRc<slint::Image>,
     /// One frame's width in the picture's pixels.
     pub frame_width: i32,
     /// The picture's height in its own pixels.
@@ -229,8 +227,7 @@ impl EnhancePreview {
 impl From<CachedStrip> for Strip {
     fn from(strip: CachedStrip) -> Self {
         Self {
-            image: strip.image,
-            frames: strip.frames as i32,
+            images: slint::VecModel::from_slice(&strip.images),
             frame_width: strip.frame_width as i32,
             height: strip.height as i32,
         }
@@ -238,13 +235,18 @@ impl From<CachedStrip> for Strip {
 }
 
 impl Strip {
-    /// A decoded strip of `frames` frames.
+    /// A decoded strip of `frames` frames, each cut out as its own image.
     fn of(frame: &concat_core::frame::Frame, frames: u32) -> Self {
+        let frames = frames.max(1);
+        let frame_width = (frame.width() / frames).max(1);
+        let height = frame.height();
+        let images: Vec<slint::Image> = (0..frames)
+            .map(|index| image_slice_of(frame, index * frame_width, frame_width, height))
+            .collect();
         Self {
-            image: image_of(frame),
-            frames: frames as i32,
-            frame_width: (frame.width() / frames.max(1)) as i32,
-            height: frame.height() as i32,
+            images: slint::VecModel::from_slice(&images),
+            frame_width: frame_width as i32,
+            height: height as i32,
         }
     }
 }
