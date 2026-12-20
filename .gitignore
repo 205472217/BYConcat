@@ -1,6 +1,12 @@
-/package
-# A second build folder beside it, for one crate or one job at a time.
-/package-*/
+# Agent
+/.claude
+/.codegraph
 /.workbuddy
+
+# 构建打包
+/build
+/package
+
+#其他
 
 
