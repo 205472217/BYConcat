@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "הסתרת הערוץ",
   "trackHeader.lockLane": "נעילת הערוץ",
   "trackHeader.more": "עוד",
+  "trackHeader.moveDown": "הזזת הערוץ למטה",
+  "trackHeader.moveUp": "הזזת הערוץ למעלה",
   "trackHeader.muteLane": "השתקת הערוץ",
   "trackHeader.rowHeight": "גובה שורה",
   "trackHeader.showLane": "הצגת הערוץ",

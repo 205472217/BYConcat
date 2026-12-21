@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Sembunyikan lajur",
   "trackHeader.lockLane": "Kunci lajur",
   "trackHeader.more": "Lainnya",
+  "trackHeader.moveDown": "Pindahkan lajur ke bawah",
+  "trackHeader.moveUp": "Pindahkan lajur ke atas",
   "trackHeader.muteLane": "Bisukan lajur",
   "trackHeader.rowHeight": "Tinggi baris",
   "trackHeader.showLane": "Tampilkan lajur",

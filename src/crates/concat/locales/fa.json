@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "مخفی کردن لاین",
   "trackHeader.lockLane": "قفل کردن لاین",
   "trackHeader.more": "بیشتر",
+  "trackHeader.moveDown": "انتقال لاین به پایین",
+  "trackHeader.moveUp": "انتقال لاین به بالا",
   "trackHeader.muteLane": "بی‌صدا کردن لاین",
   "trackHeader.rowHeight": "ارتفاع ردیف",
   "trackHeader.showLane": "نمایش لاین",

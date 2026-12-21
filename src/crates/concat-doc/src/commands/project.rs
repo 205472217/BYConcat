@@ -5,8 +5,8 @@
 
 use crate::id::TypedId;
 use crate::model::{
-    Background, CaptionLook, Content, Cover, Frame, Item, ItemId, LaneId, Media, MediaId, Sequence,
-    SequenceId,
+    Background, CaptionLook, Content, Cover, Frame, Item, ItemId, LaneId, Media, MediaId, OrderKey,
+    Sequence, SequenceId,
 };
 use crate::time::Tick;
 
@@ -275,6 +275,47 @@ impl Ed<'_> {
         }
         self.d.lanes.remove(lane)?;
         self.sweep_transitions(sequence)
+    }
+
+    /// `moveTrack`.
+    pub(crate) fn move_lane(&mut self, lane: LaneId, up: bool) -> Result<(), CommandError> {
+        let sequence = self.sequence_of(lane)?;
+        // Lanes bottom-first, as the stack composites. Up is one place
+        // above it, which is one place further along this list.
+        let keys: Vec<(LaneId, OrderKey)> = self
+            .d
+            .lanes
+            .index()
+            .of(sequence)
+            .map(|(id, key)| (id, key.clone()))
+            .collect();
+        let Some(from) = keys.iter().position(|(id, _)| *id == lane) else {
+            return Ok(());
+        };
+        let to = if up {
+            from + 1
+        } else {
+            let Some(to) = from.checked_sub(1) else {
+                return Ok(());
+            };
+            to
+        };
+        if to >= keys.len() {
+            return Ok(());
+        }
+        // The neighbours the lane lands between, with it taken out.
+        let rest: Vec<&OrderKey> = keys
+            .iter()
+            .filter(|(id, _)| *id != lane)
+            .map(|(_, key)| key)
+            .collect();
+        let low = to.checked_sub(1).and_then(|at| rest.get(at).copied());
+        let high = rest.get(to).copied();
+        let Some(order) = OrderKey::between(low, high) else {
+            return Ok(());
+        };
+        self.d.lanes.update(lane, |l| l.order = order)?;
+        Ok(())
     }
 
     /// `setTrackFlag`.

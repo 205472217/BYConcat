@@ -124,18 +124,18 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
             ));
         }
         Msg::BatchSplit(BatchSplitMsg::Start) => {
-            return Some(Activity::once(Info, "batch split: started".to_owned()));
+            return Some(Activity::once(Info, "batch export: started".to_owned()));
         }
         Msg::BatchSplit(BatchSplitMsg::Finished(Ok(paths))) => {
             return Some(Activity::once(
                 Info,
-                format!("batch split: finished · {} file(s)", paths.len()),
+                format!("batch export: finished · {} file(s)", paths.len()),
             ));
         }
         Msg::BatchSplit(BatchSplitMsg::Finished(Err(error))) => {
             return Some(Activity::once(
                 Error,
-                format!("batch split: failed: {error}"),
+                format!("batch export: failed: {error}"),
             ));
         }
         Msg::Captions(CaptionsMsg::Begin) => {

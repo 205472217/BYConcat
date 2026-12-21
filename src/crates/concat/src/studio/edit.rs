@@ -96,6 +96,16 @@ impl Studio {
         self.confirm = Some(Confirm::RemoveTrack { lane });
     }
 
+    /// Moves the track on lane `row` one place up or down the stack.
+    /// The lane keeps its flags and its clips; only its place in the
+    /// stack changes.
+    pub fn move_track(&mut self, row: i32, up: bool) {
+        let Some(lane) = self.row_track(row) else {
+            return;
+        };
+        self.apply(Command::MoveTrack { lane, up });
+    }
+
     /// The confirmation sheet's answer: go ahead with what it asked about.
     pub fn confirm_accepted(&mut self) {
         match self.confirm.take() {

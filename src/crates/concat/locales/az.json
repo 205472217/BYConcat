@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Zolağı gizlət",
   "trackHeader.lockLane": "Zolağı kilidlə",
   "trackHeader.more": "Daha çox",
+  "trackHeader.moveDown": "Zolağı aşağı apar",
+  "trackHeader.moveUp": "Zolağı yuxarı apar",
   "trackHeader.muteLane": "Zolağı səssiz et",
   "trackHeader.rowHeight": "Sətir hündürlüyü",
   "trackHeader.showLane": "Zolağı göstər",

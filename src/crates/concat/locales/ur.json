@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "لین چھپائیں",
   "trackHeader.lockLane": "لین لاک کریں",
   "trackHeader.more": "مزید",
+  "trackHeader.moveDown": "لین نیچے لے جائیں",
+  "trackHeader.moveUp": "لین اوپر لے جائیں",
   "trackHeader.muteLane": "لین خاموش کریں",
   "trackHeader.rowHeight": "قطار کی اونچائی",
   "trackHeader.showLane": "لین دکھائیں",

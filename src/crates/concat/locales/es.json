@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Ocultar pista",
   "trackHeader.lockLane": "Bloquear pista",
   "trackHeader.more": "Más",
+  "trackHeader.moveDown": "Bajar pista",
+  "trackHeader.moveUp": "Subir pista",
   "trackHeader.muteLane": "Silenciar pista",
   "trackHeader.rowHeight": "Alto de fila",
   "trackHeader.showLane": "Mostrar pista",

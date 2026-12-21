@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "লেন লুকান",
   "trackHeader.lockLane": "লেন লক করুন",
   "trackHeader.more": "আরও",
+  "trackHeader.moveDown": "লেন নিচে সরান",
+  "trackHeader.moveUp": "লেন ওপরে সরান",
   "trackHeader.muteLane": "লেন মিউট করুন",
   "trackHeader.rowHeight": "সারির উচ্চতা",
   "trackHeader.showLane": "লেন দেখান",

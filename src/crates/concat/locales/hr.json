@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Sakrij traku",
   "trackHeader.lockLane": "Zaključaj traku",
   "trackHeader.more": "Više",
+  "trackHeader.moveDown": "Pomakni traku dolje",
+  "trackHeader.moveUp": "Pomakni traku gore",
   "trackHeader.muteLane": "Utišaj traku",
   "trackHeader.rowHeight": "Visina retka",
   "trackHeader.showLane": "Prikaži traku",

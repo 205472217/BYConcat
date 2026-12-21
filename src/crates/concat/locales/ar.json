@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "إخفاء المسار",
   "trackHeader.lockLane": "قفل المسار",
   "trackHeader.more": "المزيد",
+  "trackHeader.moveDown": "نقل المسار للأسفل",
+  "trackHeader.moveUp": "نقل المسار للأعلى",
   "trackHeader.muteLane": "كتم المسار",
   "trackHeader.rowHeight": "ارتفاع الصف",
   "trackHeader.showLane": "إظهار المسار",

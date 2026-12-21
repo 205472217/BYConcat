@@ -8,27 +8,30 @@ import { Button, DialogRow, DialogSection, Modal, Progress } from "../primitives
 import { NumberField } from "../primitives/number-field.slint";
 import { Select } from "../primitives/select.slint";
 
-// The batch-split sheet.
+// The batch-export sheet.
 //
 // Where Export writes one file from the whole rendered timeline, this
-// writes many files from the *original* videos on the lanes: one per
-// stretch between split points, or (later) one per lane. Nothing is
-// composited, and no effect, transition, title or animation is applied -
-// the engine is handed a clip list of bare source cuts. The mode picker
-// carries every mode the design has, with the ones not built yet shown
-// but not pickable, so adding one is a branch in Rust rather than a new
-// sheet.
+// writes many files from the *original* videos on the tracks: one per
+// clip, or one per track with its clips joined. Nothing is composited,
+// and no effect, transition, title or animation is applied - the engine
+// is handed a clip list of bare source cuts. The track picker lists every
+// track by the name the timeline headers show (轨道1, 轨道2, ... top
+// down), so a pick names the same row the person sees on the timeline.
 
 export enum BatchSplitPhase { idle, running, done, failed }
 
 export struct BatchSplitData {
     open: bool,
-    /// 0: split points of the first lane; 1: split points of every lane;
-    /// 2: one file per lane. Only the first is built so far. The picker
-    /// lists all three here so the shape of the feature is visible and
-    /// the words are in the string inventory; see BatchSplitMode in Rust.
-    mode: int,
-    /// The resolution ladder, as ExportData has it: the rungs plus Custom.
+    /// The track picker's row: 0 for every track, n for 轨道n as the
+    /// timeline headers number them from the top down.
+    track: int,
+    /// The track picker's options: all tracks, then 轨道1, 轨道2, ...
+    tracks: [string],
+    /// The method picker's row: 0 one file per clip, 1 one file per track
+    /// with its clips joined. See BatchSplitStyle in Rust.
+    style: int,
+    /// The resolution ladder, as ExportData has it: Default, the rungs and
+    /// Custom. Default takes each track's first clip's own size.
     resolution: int,
     resolutions: [string],
     custom-resolution: bool,
@@ -45,7 +48,7 @@ export struct BatchSplitData {
     stage: string,
     message: string,
     done-count: int,
-    /// No original video on the lanes the mode reads.
+    /// No original video on the tracks the pickers read.
     empty: bool,
 }
 
@@ -53,7 +56,8 @@ export component BatchSplitDialog inherits Modal {
     in property <BatchSplitData> data;
 
     // `closed` is declared by Modal; the sheet only wires it in app.slint.
-    callback mode-changed(index: int);
+    callback track-changed(index: int);
+    callback style-changed(index: int);
     callback resolution-changed(index: int);
     callback custom-width-edited(width: float);
     callback custom-height-edited(height: float);
@@ -79,23 +83,29 @@ export component BatchSplitDialog inherits Modal {
             title: I18n.t("batchSplit.mode");
 
             DialogRow {
-                label: I18n.t("common.mode");
+                label: I18n.t("batchSplit.track");
                 Select {
-                    current: root.data.mode;
+                    // Set again whenever the track changes: a press assigns
+                    // `current` inside the control and ends a plain binding
+                    // (#250), so reopening after deleting a track would keep
+                    // the stale index and fall back to the placeholder.
+                    property <int> shown: root.data.track;
+                    current: self.shown;
+                    changed shown => { self.current = self.shown; }
+                    options: root.data.tracks;
+                    changed(index) => { root.track-changed(index); }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("batchSplit.style");
+                Select {
+                    current: root.data.style;
                     options: [
-                        I18n.t("batchSplit.modeFirstTrack"),
-                        I18n.t("batchSplit.modeAllTracks"),
-                        I18n.t("batchSplit.modeByTrack"),
+                        I18n.t("batchSplit.styleSegments"),
+                        I18n.t("batchSplit.styleMerged"),
                     ];
-                    details: [
-                        "",
-                        I18n.t("batchSplit.comingSoon"),
-                        I18n.t("batchSplit.comingSoon"),
-                    ];
-                    // The last two are offered but not pickable: adding one
-                    // is a branch in Rust's `segments`, not a new sheet.
-                    disabled: [false, true, true];
-                    changed(index) => { root.mode-changed(index); }
+                    changed(index) => { root.style-changed(index); }
                 }
             }
 

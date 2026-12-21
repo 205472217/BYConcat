@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
-//! The batch-split sheet: many files out of the original videos on the
+//! The batch-export sheet: many files out of the original videos on the
 //! lanes.
 //!
 //! Export renders one file from the whole composited timeline. This writes
-//! one file per stretch of original footage, handing the engine a clip
-//! list of bare source cuts: no effects, titles, transitions, animation,
-//! masks, blend modes or other lanes. The mode picker names three ways of
-//! grouping those stretches; [`BatchSplitMode::SplitFirstTrack`] is the
-//! one built so far, and [`segments`] is the one place a later mode needs
-//! a branch - everything downstream (naming, the overwrite question, the
+//! files out of the individual tracks, handing the engine a clip list of
+//! bare source cuts: no effects, titles, transitions, animation, masks,
+//! blend modes or other tracks. Two pickers shape the run: the track
+//! (every track, or one of them by the number the timeline headers show)
+//! and the method (one file per clip, or one file per track with its clips
+//! joined in time order). [`segments`] is the one place either choice is
+//! read; everything downstream (naming, the overwrite question, the
 //! resolution, the requests, the worker) already works on a list of
 //! [`Segment`]s.
 
 use std::path::Path;
 
 use concat_core::Halt;
-use concat_doc::model::{Content, Item, MediaKind, Model, Take};
+use concat_doc::model::{Content, Item, LaneId, MediaKind, Model, Take};
 use concat_export::{ClipKind, ColorSpace, ExportClip, ExportRequest};
 use concat_host::export;
 use concat_media::{ColorRange, RateMode, VideoCodec};
@@ -34,76 +35,132 @@ use crate::platform;
 use crate::studio::{EXPORT_CRF, Studio, custom_frame, home_folder};
 use crate::ui::{BatchSplitData, BatchSplitPhase};
 
-/// How the stretches of original video are grouped into files.
-///
-/// The picker shows all three so the shape of the feature is visible; the
-/// last two are not pickable yet (see [`BatchSplitMode::built`]).
+/// How the stretches of original video on the picked track(s) are grouped
+/// into files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BatchSplitMode {
-    /// One file per item on the first (main) lane: the stretches between
-    /// its split points.
-    SplitFirstTrack,
-    /// One file per item on every lane.
-    SplitAllTracks,
-    /// One file per lane, every item on it joined in time order.
-    ByTrack,
+pub enum BatchSplitStyle {
+    /// One file per clip on the track: each stretch of original footage is
+    /// a file of its own.
+    Segments,
+    /// One file per track: its clips joined back to back in time order.
+    Merged,
 }
 
-impl BatchSplitMode {
-    /// Every mode, in the dropdown's order.
-    const ALL: [Self; 3] = [Self::SplitFirstTrack, Self::SplitAllTracks, Self::ByTrack];
+impl BatchSplitStyle {
+    /// Every style, in the dropdown's order.
+    const ALL: [Self; 2] = [Self::Segments, Self::Merged];
 
     fn from_index(index: i32) -> Self {
         Self::ALL[(index.max(0) as usize).min(Self::ALL.len() - 1)]
     }
 
     fn index(self) -> usize {
-        Self::ALL.iter().position(|mode| *mode == self).unwrap_or(0)
+        Self::ALL.iter().position(|style| *style == self).unwrap_or(0)
     }
-
-    /// Whether the mode writes files yet.
-    fn built(self) -> bool {
-        matches!(self, Self::SplitFirstTrack)
-    }
-
 }
 
-/// One output file: its name, and the bare source cuts that make it.
+/// One output file: its name, the bare source cuts that make it, and the
+/// frame "Default" writes it at.
 struct Segment {
-    /// The part of the file name after the project's name, e.g. `"01"`.
+    /// The part of the file name after the project's name, e.g. `"01"` or
+    /// `"2_03"` when the run covers several tracks alike.
     name: String,
     clips: Vec<ExportClip>,
+    /// The track's first clip's own pixels, even on both sides: what the
+    /// resolution picker's Default row writes every file of that track at,
+    /// whether the track is split or merged.
+    default_size: (u32, u32),
 }
 
-/// The stretches the picked mode writes, in file order.
+/// The lanes in the order the timeline shows them: top row first. That is
+/// the order the headers number 轨道1, 轨道2, ... from the top down, and
+/// the order the sheet's track picker lists; the document keeps its lanes
+/// bottom first, so the top row is its last lane.
+fn display_lanes(doc: &Model) -> Vec<LaneId> {
+    let mut lanes = doc_view::lanes(doc);
+    lanes.reverse();
+    lanes
+}
+
+/// The files the picked track(s) and method write, in file order.
 ///
-/// Lanes are bottom-most first, and the first one is where a placement
-/// with no lane named lands (`first_free` in concat-doc's `place`). It is
-/// the main track, so it is the "first track" the mode reads. Every other
-/// mode is a different fold over the same `lanes` and their items, which
-/// is why they belong here rather than in three places downstream.
-fn segments(studio: &Studio, mode: BatchSplitMode) -> Vec<Segment> {
+/// `track` is the track picker's row: 0 for every track, otherwise the
+/// 1-based number the headers label (1 is the top row). With more than one
+/// track in the run every split file's name carries its track number, so
+/// files from different tracks never land on each other; a merged file
+/// always carries it, one file per track.
+fn segments(studio: &Studio, track: usize, style: BatchSplitStyle) -> Vec<Segment> {
     let doc = studio.doc();
-    let lanes = doc_view::lanes(doc);
-    match mode {
-        BatchSplitMode::SplitFirstTrack => {
-            let Some(lane) = lanes.first() else {
-                return Vec::new();
-            };
-            doc_view::on_lane(doc, *lane)
-                .filter_map(|(_, item)| original_clip(doc, item, 0.0))
-                .enumerate()
-                .map(|(index, clip)| Segment {
-                    name: format!("{:02}", index + 1),
-                    clips: vec![clip],
-                })
-                .collect()
+    let lanes = display_lanes(doc);
+    let picked: Vec<(usize, LaneId)> = if track == 0 {
+        lanes
+            .iter()
+            .enumerate()
+            .map(|(index, lane)| (index + 1, *lane))
+            .collect()
+    } else {
+        lanes
+            .get(track - 1)
+            .map(|lane| vec![(track, *lane)])
+            .unwrap_or_default()
+    };
+    let multi = picked.len() > 1;
+    let mut out = Vec::new();
+    for (number, lane) in picked {
+        let mut items: Vec<&Item> = doc_view::on_lane(doc, lane).map(|(_, item)| item).collect();
+        items.sort_by(|a, b| doc_view::start_s(a).total_cmp(&doc_view::start_s(b)));
+        let mut cuts: Vec<ExportClip> = Vec::new();
+        for item in items {
+            if let Some(clip) = original_clip(doc, item, 0.0) {
+                cuts.push(clip);
+            }
         }
-        // Planned: every lane's items, or one segment per lane with its
-        // clips laid at their timeline starts. Both fold the same
-        // `original_clip` over `doc_view::lanes`; nothing else changes.
-        BatchSplitMode::SplitAllTracks | BatchSplitMode::ByTrack => Vec::new(),
+        if cuts.is_empty() {
+            continue;
+        }
+        // Default resolution: the track's first clip's own pixels. Every
+        // file this track writes - split or merged - takes that frame, and
+        // each track is read on its own.
+        let default_size = cuts
+            .iter()
+            .find_map(|clip| clip.media_width.zip(clip.media_height))
+            .map(|(width, height)| even_frame(width, height))
+            .unwrap_or_else(|| {
+                let (width, height) = studio.output_size();
+                even_frame(width, height)
+            });
+        match style {
+            BatchSplitStyle::Segments => {
+                for (index, clip) in cuts.into_iter().enumerate() {
+                    let name = if multi {
+                        format!("{number}_{:02}", index + 1)
+                    } else {
+                        format!("{:02}", index + 1)
+                    };
+                    out.push(Segment {
+                        name,
+                        clips: vec![clip],
+                        default_size,
+                    });
+                }
+            }
+            BatchSplitStyle::Merged => {
+                // Joined back to back: the clips keep their track order and
+                // lose the gaps between them.
+                let mut start = 0.0;
+                for clip in &mut cuts {
+                    clip.start = start;
+                    start += clip.duration;
+                }
+                out.push(Segment {
+                    name: format!("{number}"),
+                    clips: cuts,
+                    default_size,
+                });
+            }
+        }
     }
+    out
 }
 
 /// One item as a bare cut of the file it was made from, or `None` for
@@ -144,13 +201,18 @@ fn original_clip(doc: &Model, item: &Item, start: f64) -> Option<ExportClip> {
     Some(clip)
 }
 
-/// Everything that can happen to the batch-split sheet.
+/// Everything that can happen to the batch-export sheet.
 #[derive(Clone, Debug)]
 pub enum BatchSplitMsg {
     /// The title strip's button.
     Open,
     Close,
-    ModeChanged(i32),
+    /// The track picker's row: 0 for every track, otherwise the 1-based
+    /// number the timeline headers label.
+    TrackChanged(i32),
+    /// The method picker's row: 0 for one file per clip, 1 for one file per
+    /// track.
+    StyleChanged(i32),
     /// A rung of the export resolution ladder, or one past its end for
     /// the typed frame.
     ResolutionChanged(i32),
@@ -175,12 +237,15 @@ pub enum BatchSplitMsg {
     Finished(Result<Vec<String>, Halt>),
 }
 
-/// The batch-split sheet's state.
+/// The batch-export sheet's state.
 pub struct BatchSplitPane {
     pub open: bool,
-    pub mode: BatchSplitMode,
-    /// The resolution picked: the original video's own (each segment at its
-    /// own source's size), a rung of the ladder, or the typed frame.
+    /// The track picker's row: 0 for every track, otherwise the 1-based
+    /// number the headers label (1 is the top row).
+    pub track: usize,
+    pub style: BatchSplitStyle,
+    /// The resolution picked: the default (each track's first clip's own
+    /// pixels, taken per track), a rung of the ladder, or the typed frame.
     pub resolution: Resolution,
     /// The typed frame, even on both sides, within the new project's bounds.
     pub custom_size: (u32, u32),
@@ -197,10 +262,11 @@ impl Default for BatchSplitPane {
     fn default() -> Self {
         Self {
             open: false,
-            mode: BatchSplitMode::SplitFirstTrack,
-            // Splitting writes each stretch of original footage at its own
-            // source's size unless the sheet is told otherwise: the split
-            // does no more to the picture than cutting the file would.
+            track: 0,
+            style: BatchSplitStyle::Segments,
+            // Exports at each track's first clip's own size unless the sheet
+            // is told otherwise: the export does no more to the picture than
+            // cutting the file would.
             resolution: Resolution::Original,
             custom_size: (1920, 1080),
             folder: home_folder("Movies"),
@@ -222,9 +288,13 @@ impl BatchSplitPane {
                 self.open = true;
                 self.phase = BatchSplitPhase::Idle;
                 self.message.clear();
-                // Every split opens on the original footage's own sizes:
-                // each file is written at its source's resolution with
-                // nothing scaled, unless another row is picked.
+                // Every opening starts on every track: a track picked last
+                // time may have been deleted since, and its number now
+                // names a different row (or none) than the one chosen.
+                self.track = 0;
+                // Every export opens on Default: each track's first clip's
+                // own size, with nothing scaled, unless another row is
+                // picked.
                 self.resolution = Resolution::Original;
                 self.custom_size = studio.output_size();
                 // The project folder, or the Browse pick remembered for it,
@@ -236,13 +306,11 @@ impl BatchSplitPane {
                     .unwrap_or_else(|| home_folder("Movies"));
             }
             BatchSplitMsg::Close => self.open = false,
-            // A mode not built yet is never pickable in the sheet; refuse
-            // it here too, so a stray index cannot start an empty run.
-            BatchSplitMsg::ModeChanged(index) => {
-                let mode = BatchSplitMode::from_index(index);
-                if mode.built() {
-                    self.mode = mode;
-                }
+            BatchSplitMsg::TrackChanged(index) => {
+                self.track = index.max(0) as usize;
+            }
+            BatchSplitMsg::StyleChanged(index) => {
+                self.style = BatchSplitStyle::from_index(index);
             }
             BatchSplitMsg::ResolutionChanged(index) => {
                 let ladder = ExportPane::ladder(studio);
@@ -258,7 +326,9 @@ impl BatchSplitPane {
                                 ladder[rung.min(ladder.len() - 1)],
                             );
                         }
-                        Resolution::Original => self.custom_size = original_size(studio),
+                        Resolution::Original => {
+                            self.custom_size = self.default_size(studio);
+                        }
                         Resolution::Custom => {}
                     }
                 }
@@ -345,8 +415,9 @@ impl BatchSplitPane {
 
     /// The frame the files are written at: a rung of the ladder along the
     /// project's aspect, or the typed frame on Custom. The same ladder and
-    /// the same bounds as Export and the new-project sheet. On Original,
-    /// each segment's own source decides; see [`Self::segment_size`].
+    /// the same bounds as Export and the new-project sheet. On Original
+    /// (the picker's Default), each track's first clip decides; see
+    /// [`Self::segment_size`].
     fn size(&self, studio: &Studio) -> (u32, u32) {
         match self.resolution {
             Resolution::Original => original_size(studio),
@@ -358,18 +429,34 @@ impl BatchSplitPane {
         }
     }
 
-    /// The frame one segment's file is written at: on Original, its own
-    /// source video's own pixels, so the file is written at the original
-    /// resolution with nothing scaled; otherwise the frame the sheet has
-    /// picked.
+    /// The track picker's row as it is drawn, with a track number past the
+    /// stack (a track removed while the sheet sat open) falling back to
+    /// every track, as the picker shows it.
+    fn track(&self, studio: &Studio) -> usize {
+        if self.track <= display_lanes(studio.doc()).len() {
+            self.track
+        } else {
+            0
+        }
+    }
+
+    /// The frame Default writes the picked tracks at: the first picked
+    /// track's first clip's own pixels, or the project's own size when
+    /// there is nothing to read.
+    fn default_size(&self, studio: &Studio) -> (u32, u32) {
+        segments(studio, self.track(studio), self.style)
+            .first()
+            .map(|part| part.default_size)
+            .unwrap_or_else(|| original_size(studio))
+    }
+
+    /// The frame one segment's file is written at: on Original (Default),
+    /// its track's first clip's own pixels, so every file the track writes
+    /// - split or merged - is that one frame and nothing is scaled;
+    /// otherwise the frame the sheet has picked.
     fn segment_size(&self, studio: &Studio, part: &Segment) -> (u32, u32) {
-        if self.resolution == Resolution::Original
-            && let Some((width, height)) = part
-                .clips
-                .first()
-                .and_then(|clip| clip.media_width.zip(clip.media_height))
-        {
-            return even_frame(width, height);
+        if self.resolution == Resolution::Original {
+            return part.default_size;
         }
         self.size(studio)
     }
@@ -382,12 +469,7 @@ impl BatchSplitPane {
             self.message = t("batchSplit.noProject");
             return;
         }
-        if !self.mode.built() {
-            self.phase = BatchSplitPhase::Failed;
-            self.message = t("batchSplit.modeNotReady");
-            return;
-        }
-        let parts = segments(studio, self.mode);
+        let parts = segments(studio, self.track(studio), self.style);
         if parts.is_empty() {
             self.phase = BatchSplitPhase::Failed;
             self.message = t("batchSplit.nothingToExport");
@@ -511,10 +593,16 @@ impl BatchSplitPane {
     /// The sheet as Slint shows it.
     pub fn data(&self, studio: &Studio) -> BatchSplitData {
         let ladder = ExportPane::ladder(studio);
-        let parts = segments(studio, self.mode);
+        let track_count = display_lanes(studio.doc()).len();
+        let track = self.track(studio);
+        let parts = segments(studio, track, self.style);
         let count = parts.len();
+        let mut tracks: Vec<SharedString> = vec![t("batchSplit.trackAll").into()];
+        tracks.extend(
+            (1..=track_count).map(|number| tf("common.trackName", &[&number]).into()),
+        );
         let mut resolutions: Vec<SharedString> =
-            vec![t("export.originalResolution").into()];
+            vec![t("batchSplit.defaultResolution").into()];
         resolutions.extend(ladder.iter().map(|rung| {
             let (width, height) = ExportPane::frame_for(studio, *rung);
             format!("{width} × {height}").into()
@@ -540,7 +628,9 @@ impl BatchSplitPane {
         };
         BatchSplitData {
             open: self.open,
-            mode: self.mode.index() as i32,
+            track: track as i32,
+            tracks: ModelRc::new(VecModel::from(tracks)),
+            style: self.style.index() as i32,
             resolution: self.resolution.index(ladder.len()) as i32,
             resolutions: ModelRc::new(VecModel::from(resolutions)),
             custom_resolution: self.resolution == Resolution::Custom,
@@ -580,20 +670,16 @@ fn folder_label(folder: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The picker's three modes keep their order, and only the first is
-    /// built: adding a mode is one branch in `segments` and one `built`.
+    /// The method picker's two rows keep their order: adding one is one
+    /// branch in `segments` and one entry in `ALL`.
     #[test]
-    fn modes_are_stable_and_only_one_is_built() {
-        assert_eq!(BatchSplitMode::from_index(0), BatchSplitMode::SplitFirstTrack);
-        assert_eq!(BatchSplitMode::from_index(1), BatchSplitMode::SplitAllTracks);
-        assert_eq!(BatchSplitMode::from_index(2), BatchSplitMode::ByTrack);
-        assert_eq!(BatchSplitMode::from_index(99), BatchSplitMode::ByTrack);
-        assert_eq!(BatchSplitMode::from_index(-1), BatchSplitMode::SplitFirstTrack);
-        assert!(BatchSplitMode::SplitFirstTrack.built());
-        assert!(!BatchSplitMode::SplitAllTracks.built());
-        assert!(!BatchSplitMode::ByTrack.built());
-        for (index, mode) in BatchSplitMode::ALL.iter().enumerate() {
-            assert_eq!(mode.index(), index);
+    fn styles_are_stable() {
+        assert_eq!(BatchSplitStyle::from_index(0), BatchSplitStyle::Segments);
+        assert_eq!(BatchSplitStyle::from_index(1), BatchSplitStyle::Merged);
+        assert_eq!(BatchSplitStyle::from_index(99), BatchSplitStyle::Merged);
+        assert_eq!(BatchSplitStyle::from_index(-1), BatchSplitStyle::Segments);
+        for (index, style) in BatchSplitStyle::ALL.iter().enumerate() {
+            assert_eq!(style.index(), index);
         }
     }
 

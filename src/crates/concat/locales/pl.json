@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Ukryj ścieżkę",
   "trackHeader.lockLane": "Zablokuj ścieżkę",
   "trackHeader.more": "Więcej",
+  "trackHeader.moveDown": "Przesuń ścieżkę w dół",
+  "trackHeader.moveUp": "Przesuń ścieżkę w górę",
   "trackHeader.muteLane": "Wycisz ścieżkę",
   "trackHeader.rowHeight": "Wysokość wiersza",
   "trackHeader.showLane": "Pokaż ścieżkę",

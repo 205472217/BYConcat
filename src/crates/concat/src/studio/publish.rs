@@ -421,7 +421,8 @@ impl Studio {
                 .into_iter()
                 .rev()
                 .filter_map(|id| Some((id, doc_view::lane(doc, id)?)))
-                .map(|(id, lane)| {
+                .enumerate()
+                .map(|(row_index, (id, lane))| {
                     let height = self.lane_height(id);
                     let key = id.to_string();
                     // Eye drops picture from the composite. Enable it when the
@@ -437,6 +438,9 @@ impl Studio {
                     let shows_eye = !lane.visible || pictured || empty;
                     let row = TrackData {
                         id: key.as_str().into(),
+                        // Counted from the top row down, as the headers show
+                        // them: 轨道1 is the lane at the top of the stack.
+                        name: tf("common.trackName", &[&(row_index + 1)]).into(),
                         visible: lane.visible,
                         muted: lane.muted,
                         locked: self.locked(&key),

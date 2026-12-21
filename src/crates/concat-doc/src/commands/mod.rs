@@ -880,6 +880,14 @@ pub enum Command {
         /// The lane.
         lane: LaneId,
     },
+    /// `moveTrack`: a lane one place up or down the stack of its
+    /// sequence, carrying its clips and its flags with it.
+    MoveTrack {
+        /// The lane.
+        lane: LaneId,
+        /// Toward the top of the stack, or toward the bottom.
+        up: bool,
+    },
     /// `setTrackFlag`: one of a lane's toggles.
     SetTrackFlag {
         /// The lane.
@@ -1058,6 +1066,8 @@ impl Command {
             Command::ReattachAudio { .. } => "Reattach audio",
             Command::AddTrack { .. } => "Add lane",
             Command::RemoveTrack { .. } => "Delete lane",
+            Command::MoveTrack { up: true, .. } => "Move lane up",
+            Command::MoveTrack { .. } => "Move lane down",
             Command::SetTrackFlag {
                 flag: LaneFlag::Visible,
                 ..
@@ -1470,6 +1480,7 @@ impl Ed<'_> {
                 Ok(())
             }
             C::RemoveTrack { lane } => self.remove_lane(*lane),
+            C::MoveTrack { lane, up } => self.move_lane(*lane, *up),
             C::SetTrackFlag { lane, flag, value } => self.set_lane_flag(*lane, *flag, *value),
             C::LayPieces { pieces } => self.lay_pieces(pieces),
             C::AddTimeline => self.add_timeline(),

@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "लेन छिपाएं",
   "trackHeader.lockLane": "लेन लॉक करें",
   "trackHeader.more": "और",
+  "trackHeader.moveDown": "लेन नीचे ले जाएं",
+  "trackHeader.moveUp": "लेन ऊपर ले जाएं",
   "trackHeader.muteLane": "लेन म्यूट करें",
   "trackHeader.rowHeight": "पंक्ति ऊंचाई",
   "trackHeader.showLane": "लेन दिखाएं",

@@ -56,6 +56,11 @@ export enum TrackSize { auto, small, medium, large }
 /// visibility and mute are separate switches rather than one or the other.
 export struct TrackData {
     id: string,
+    /// The name the header column shows beside the lane: 轨道1, 轨道2, ...
+    /// counted from the top row down. Numbered by Rust, so adding or
+    /// removing a lane renumbers the rest; the batch-export sheet lists
+    /// tracks by the same names.
+    name: string,
     visible: bool,
     muted: bool,
     /// What the header's dropdown shows, and what `height` was resolved from.

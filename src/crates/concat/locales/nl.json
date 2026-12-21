@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Spoor verbergen",
   "trackHeader.lockLane": "Spoor vergrendelen",
   "trackHeader.more": "Meer",
+  "trackHeader.moveDown": "Spoor omlaag verplaatsen",
+  "trackHeader.moveUp": "Spoor omhoog verplaatsen",
   "trackHeader.muteLane": "Spoor dempen",
   "trackHeader.rowHeight": "Rijhoogte",
   "trackHeader.showLane": "Spoor tonen",

@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Сховати доріжку",
   "trackHeader.lockLane": "Заблокувати доріжку",
   "trackHeader.more": "Більше",
+  "trackHeader.moveDown": "Перемістити доріжку нижче",
+  "trackHeader.moveUp": "Перемістити доріжку вище",
   "trackHeader.muteLane": "Вимкнути звук доріжки",
   "trackHeader.rowHeight": "Висота рядка",
   "trackHeader.showLane": "Показати доріжку",

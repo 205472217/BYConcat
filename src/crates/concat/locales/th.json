@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "ซ่อนเลน",
   "trackHeader.lockLane": "ล็อกเลน",
   "trackHeader.more": "เพิ่มเติม",
+  "trackHeader.moveDown": "ย้ายเลนลง",
+  "trackHeader.moveUp": "ย้ายเลนขึ้น",
   "trackHeader.muteLane": "ปิดเสียงเลน",
   "trackHeader.rowHeight": "ความสูงแถว",
   "trackHeader.showLane": "แสดงเลน",

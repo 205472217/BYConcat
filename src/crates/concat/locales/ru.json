@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Скрыть дорожку",
   "trackHeader.lockLane": "Заблокировать дорожку",
   "trackHeader.more": "Ещё",
+  "trackHeader.moveDown": "Переместить дорожку вниз",
+  "trackHeader.moveUp": "Переместить дорожку вверх",
   "trackHeader.muteLane": "Выключить звук дорожки",
   "trackHeader.rowHeight": "Высота строки",
   "trackHeader.showLane": "Показать дорожку",

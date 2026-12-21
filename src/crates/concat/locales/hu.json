@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Sáv elrejtése",
   "trackHeader.lockLane": "Sáv zárolása",
   "trackHeader.more": "Továbbiak",
+  "trackHeader.moveDown": "Sáv mozgatása lefelé",
+  "trackHeader.moveUp": "Sáv mozgatása felfelé",
   "trackHeader.muteLane": "Sáv némítása",
   "trackHeader.rowHeight": "Sormagasság",
   "trackHeader.showLane": "Sáv megjelenítése",

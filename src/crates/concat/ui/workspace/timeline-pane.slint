@@ -175,6 +175,7 @@ export component TimelinePane inherits Rectangle {
     callback track-flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback track-sized(index: int, size: TrackSize);
     callback track-removed(index: int);
+    callback track-moved(index: int, up: bool);
 
     /// The corner button: show something else in this pane's seat.
     callback pane-picked(kind: PaneKind);
@@ -190,14 +191,14 @@ export component TimelinePane inherits Rectangle {
     /// Wide enough for what the column actually carries, and no wider: every
     /// pixel here is a pixel the lanes do not get.
     ///
-    /// A lane has no name — it is untyped, and its place in the stack is the
-    /// only handle anything needs on it — so the column is a strip of
-    /// switches. Five 26px slots at their widest (row height, lock,
-    /// visibility, mute against the leading edge; remove alone against the
-    /// trailing one, shown on hover), 1px between them and the row's own
-    /// 8px and 4px gutters come to 147px. The rest is the gap between the
-    /// two ends, which at the old 156px was nine pixels and read as one
-    /// crammed strip beside the lanes it labels.
+    /// A lane is untyped; its name is its place in the stack (轨道1, 轨道2,
+    /// ... from the top down), and the column is its switches plus that name.
+    /// Five 26px slots at their widest (row height, lock, visibility, mute
+    /// against the leading edge; remove alone against the trailing one, shown
+    /// on hover), 1px between them and the row's own 8px and 4px gutters
+    /// come to 147px. The rest is the gap between the two ends, which carries
+    /// the name and at the old 156px was nine pixels and read as one crammed
+    /// strip beside the lanes it labels.
     in-out property <length> header-width: 188px;
     /// The switches and their gutters, and nothing spare: below this the row
     /// has nowhere left to take the squeeze from and the buttons overlap.
@@ -535,6 +536,7 @@ export component TimelinePane inherits Rectangle {
                 }
                 sized(index, size) => { root.track-sized(index, size); }
                 removed(index) => { root.track-removed(index); }
+                moved(index, up) => { root.track-moved(index, up); }
             }
 
             HairlineSplitter {

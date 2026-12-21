@@ -413,7 +413,7 @@ export component Button inherits Rectangle {
     // result is a loop.
     min-width: root.block ? 0px
         : root.square ? (root.large ? 34px : 28px)
-        : text.preferred-width + root.mark + root.gap + (root.large ? 32px : 24px);
+        : Math.max(text.preferred-width + root.mark + root.gap + (root.large ? 32px : 24px), root.large ? 80px : 70px);
     max-width: root.square ? (root.large ? 34px : 28px) : 100000px;
     border-radius: Theme.r;
     opacity: root.enabled ? 1.0 : 0.45;
@@ -453,6 +453,9 @@ export component Button inherits Rectangle {
             font-size: root.large ? Theme.fs-lg : Theme.fs;
             font-weight: Theme.weight-title;
             vertical-alignment: center;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
         }
     }
 
@@ -487,29 +490,33 @@ export component ActionPair inherits HorizontalLayout {
 
     alignment: end;
     spacing: 8px;
+    min-width: 80px + 80px + 8px;
 
-    if Theme.ok-first: Button {
+    // Both buttons are always present and laid out in place: an `if`
+    // around one of them would hide its label from the layout, so a label
+    // that arrives after the fact (the confirmation sheet's action) left
+    // that button only as wide as its padding and clipped the text.
+    // `layout-order` swaps the two for platforms that put the go-ahead
+    // first without taking either one out of the layout.
+    Button {
+        layout-order: Theme.ok-first ? 0 : 1;
         primary: !root.danger;
         danger: root.danger;
         glyph: root.action-glyph;
         label: root.action-label;
         enabled: root.action-enabled;
+        min-width: 80px;
+        max-width: 80px;
         clicked => { root.act(); }
     }
 
     Button {
+        layout-order: Theme.ok-first ? 1 : 0;
         label: root.cancel-label;
         enabled: root.cancel-enabled;
+        min-width: 80px;
+        max-width: 80px;
         clicked => { root.cancel(); }
-    }
-
-    if !Theme.ok-first: Button {
-        primary: !root.danger;
-        danger: root.danger;
-        glyph: root.action-glyph;
-        label: root.action-label;
-        enabled: root.action-enabled;
-        clicked => { root.act(); }
     }
 }
 

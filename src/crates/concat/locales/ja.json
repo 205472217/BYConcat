@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "トラックを隠す",
   "trackHeader.lockLane": "トラックをロック",
   "trackHeader.more": "その他",
+  "trackHeader.moveDown": "トラックを下へ移動",
+  "trackHeader.moveUp": "トラックを上へ移動",
   "trackHeader.muteLane": "トラックをミュート",
   "trackHeader.rowHeight": "行の高さ",
   "trackHeader.showLane": "トラックを表示",

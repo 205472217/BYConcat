@@ -549,6 +549,7 @@ export component Seat inherits Rectangle {
             }
             track-sized(index, size) => { Editor.track-sized(index, size); }
             track-removed(index) => { Editor.track-removed(index); }
+            track-moved(index, up) => { Editor.track-moved(index, up); }
         }
 
     // What says where the drop will land — and, on an edge, how much of the

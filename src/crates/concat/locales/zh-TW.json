@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "隱藏軌道",
   "trackHeader.lockLane": "鎖定軌道",
   "trackHeader.more": "更多",
+  "trackHeader.moveDown": "下移軌道",
+  "trackHeader.moveUp": "上移軌道",
   "trackHeader.muteLane": "軌道靜音",
   "trackHeader.rowHeight": "列高",
   "trackHeader.showLane": "顯示軌道",

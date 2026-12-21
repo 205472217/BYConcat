@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Ocultar faixa",
   "trackHeader.lockLane": "Bloquear faixa",
   "trackHeader.more": "Mais",
+  "trackHeader.moveDown": "Mover faixa para baixo",
+  "trackHeader.moveUp": "Mover faixa para cima",
   "trackHeader.muteLane": "Silenciar faixa",
   "trackHeader.rowHeight": "Altura da linha",
   "trackHeader.showLane": "Mostrar faixa",

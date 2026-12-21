@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Ẩn làn",
   "trackHeader.lockLane": "Khóa làn",
   "trackHeader.more": "Thêm",
+  "trackHeader.moveDown": "Chuyển làn xuống",
+  "trackHeader.moveUp": "Chuyển làn lên",
   "trackHeader.muteLane": "Tắt tiếng làn",
   "trackHeader.rowHeight": "Chiều cao hàng",
   "trackHeader.showLane": "Hiện làn",

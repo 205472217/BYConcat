@@ -1402,6 +1402,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_track_removed(on_window!(|state, row: i32| {
         state.ask_remove_track(row);
     }));
+    editor.on_track_moved(on_window!(|state, row: i32, up: bool| {
+        state.move_track(row, up);
+    }));
 
     // ── the gestures ──
     editor.on_clip_pressed(on_lanes!(|state,
@@ -2621,12 +2624,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.handle(Msg::Export(ExportMsg::Start));
     }));
 
-    // ── batch split ──
+    // ── batch export ──
     app.on_batch_split_closed(on_window!(|state| {
         state.handle(Msg::BatchSplit(BatchSplitMsg::Close));
     }));
-    app.on_batch_split_mode_changed(on_window!(|state, index: i32| {
-        state.handle(Msg::BatchSplit(BatchSplitMsg::ModeChanged(index)));
+    app.on_batch_split_track_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::TrackChanged(index)));
+    }));
+    app.on_batch_split_style_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::BatchSplit(BatchSplitMsg::StyleChanged(index)));
     }));
     app.on_batch_split_resolution_changed(on_window!(|state, index: i32| {
         state.handle(Msg::BatchSplit(BatchSplitMsg::ResolutionChanged(index)));

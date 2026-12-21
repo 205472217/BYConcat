@@ -1057,7 +1057,7 @@ same_with_models! {
     same_transition_choice: crate::ui::TransitionChoiceData => options, values;
     same_key_row: crate::ui::KeyRowData => keys;
     same_export: crate::ui::ExportData => resolutions, rates, rate_details;
-    same_batch_split: crate::ui::BatchSplitData => resolutions;
+    same_batch_split: crate::ui::BatchSplitData => resolutions, tracks;
     same_settings: crate::ui::SettingsData => shortcuts;
     same_relink: crate::ui::RelinkData => items;
     same_start: crate::ui::StartData => rate_options;
@@ -2100,6 +2100,8 @@ fn command_kind(command: &Command) -> &'static str {
         Command::ReattachAudio { .. } => "Reattach audio",
         Command::AddTrack { .. } => "Add track",
         Command::RemoveTrack { .. } => "Delete track",
+        Command::MoveTrack { up: true, .. } => "Move track up",
+        Command::MoveTrack { .. } => "Move track down",
         Command::SetTrackFlag {
             flag: LaneFlag::Visible,
             value,

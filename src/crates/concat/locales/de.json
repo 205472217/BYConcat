@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Spur ausblenden",
   "trackHeader.lockLane": "Spur sperren",
   "trackHeader.more": "Mehr",
+  "trackHeader.moveDown": "Spur nach unten",
+  "trackHeader.moveUp": "Spur nach oben",
   "trackHeader.muteLane": "Spur stummschalten",
   "trackHeader.rowHeight": "Zeilenhöhe",
   "trackHeader.showLane": "Spur einblenden",

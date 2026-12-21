@@ -10,8 +10,11 @@ import { TrackData, TrackSize } from "model.slint";
 
 // The lane switches, in a fixed column beside the lanes.
 //
-// No label on a row: the lanes are untyped, so there is no kind to name, and
-// a lane's place in the stack is the only handle anything needs on it.
+// The lanes are untyped, so there is no kind to name - but the place a lane
+// holds in the stack is what the batch-export sheet's track picker asks by,
+// so every row carries that name (轨道1, 轨道2, ... from the top down) in
+// the gap between its switches. Rust numbers the rows, so adding or removing
+// a lane renumbers the rest in the same publish the lanes redraw on.
 //
 // Visibility and mute are separate because a track is not typed — the same
 // lane can carry a video clip and an mp3 side by side. The eye is only for
@@ -127,15 +130,72 @@ component SizeMenu inherits Rectangle {
     }
 }
 
+// One row of a lane's more menu: a mark, a verb and the hover that says it
+// can be pressed. Greyed rather than taken away when the verb does not
+// apply, so the menu reads the same on every lane.
+component MoreItem inherits Rectangle {
+    in property <length> row-h: 26px;
+    in property <string> label;
+    in property <Glyph> glyph;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+
+    callback picked();
+
+    height: root.row-h;
+    border-radius: Theme.r-sm;
+    background: pick.has-hover && root.enabled ? Theme.field-hover : Colors.transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                glyph: root.glyph;
+                size: 13px;
+                tint: !root.enabled ? Theme.fg-dim
+                    : pick.has-hover ? (root.danger ? Theme.danger : Theme.fg)
+                    : Theme.fg;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: !root.enabled ? Theme.fg-dim
+                : pick.has-hover ? (root.danger ? Theme.danger : Theme.fg)
+                : Theme.fg;
+            font-size: Theme.fs;
+            vertical-alignment: center;
+        }
+    }
+
+    pick := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.picked(); }
+    }
+}
+
 // The lane's other verbs, behind three dots at the row's trailing end.
 //
-// Delete is first, and for now alone. It is greyed on the last lane
-// standing rather than taken away, so the menu reads the same on every row.
-// Choosing it asks before anything goes; see the confirmation sheet.
+// Up and down first, for the lane's place in the stack; then Delete, kept
+// apart at the bottom as the destructive one. Each is greyed rather than
+// taken away when it does not apply, so the menu reads the same on every
+// row. Choosing Delete asks before anything goes; see the confirmation
+// sheet.
 component MoreMenu inherits Rectangle {
     in property <bool> removable;
+    /// The lane is not already the top one; up moves it toward the top.
+    in property <bool> can-up;
+    /// The lane is not already the bottom one; down moves it toward the bottom.
+    in property <bool> can-down;
 
     callback removed();
+    callback moved(up: bool);
 
     width: 26px;
     min-height: 26px;
@@ -156,7 +216,7 @@ component MoreMenu inherits Rectangle {
         x: 26px - self.width;
         y: 26px;
         width: 140px;
-        height: root.row-h + 8px;
+        height: 3 * root.row-h + 8px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -170,43 +230,37 @@ component MoreMenu inherits Rectangle {
                 padding: 4px;
                 alignment: start;
 
-                Rectangle {
-                    height: root.row-h;
-                    border-radius: Theme.r-sm;
-                    background: delete.has-hover && root.removable ? Theme.field-hover : Colors.transparent;
-
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 8px;
-
-                        VerticalLayout {
-                            alignment: center;
-                            Icon {
-                                glyph: Glyph.trash;
-                                size: 13px;
-                                tint: !root.removable ? Theme.fg-dim
-                                    : delete.has-hover ? Theme.danger : Theme.fg;
-                            }
-                        }
-
-                        Text {
-                            horizontal-stretch: 1;
-                            text: I18n.t("common.delete");
-                            color: !root.removable ? Theme.fg-dim
-                                : delete.has-hover ? Theme.danger : Theme.fg;
-                            font-size: Theme.fs;
-                            vertical-alignment: center;
-                        }
+                MoreItem {
+                    row-h: root.row-h;
+                    glyph: Glyph.chevron-up;
+                    label: I18n.t("trackHeader.moveUp");
+                    enabled: root.can-up;
+                    picked => {
+                        list.close();
+                        root.moved(true);
                     }
+                }
 
-                    delete := TouchArea {
-                        enabled: root.removable;
-                        mouse-cursor: root.removable ? pointer : default;
-                        clicked => {
-                            list.close();
-                            root.removed();
-                        }
+                MoreItem {
+                    row-h: root.row-h;
+                    glyph: Glyph.chevron-down;
+                    label: I18n.t("trackHeader.moveDown");
+                    enabled: root.can-down;
+                    picked => {
+                        list.close();
+                        root.moved(false);
+                    }
+                }
+
+                MoreItem {
+                    row-h: root.row-h;
+                    glyph: Glyph.trash;
+                    label: I18n.t("common.delete");
+                    enabled: root.removable;
+                    danger: true;
+                    picked => {
+                        list.close();
+                        root.removed();
                     }
                 }
             }
@@ -217,10 +271,13 @@ component MoreMenu inherits Rectangle {
 component Header inherits Rectangle {
     in property <TrackData> track;
     in property <bool> removable;
+    in property <bool> can-up;
+    in property <bool> can-down;
 
     callback flag-changed(visible: bool, muted: bool, locked: bool);
     callback sized(size: TrackSize);
     callback removed();
+    callback moved(up: bool);
 
     Rectangle {
         x: 0;
@@ -310,13 +367,25 @@ component Header inherits Rectangle {
                 }
             }
 
-            Rectangle { horizontal-stretch: 1; }
+            Text {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.track.name;
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
 
             VerticalLayout {
                 alignment: start;
                 MoreMenu {
                     removable: root.removable;
+                    can-up: root.can-up;
+                    can-down: root.can-down;
                     removed => { root.removed(); }
+                    moved(up) => { root.moved(up); }
                 }
             }
         }
@@ -341,6 +410,7 @@ export component TrackHeaders inherits Rectangle {
     callback flag-changed(index: int, visible: bool, muted: bool, locked: bool);
     callback sized(index: int, size: TrackSize);
     callback removed(index: int);
+    callback moved(index: int, up: bool);
 
     clip: true;
 
@@ -373,12 +443,15 @@ export component TrackHeaders inherits Rectangle {
 
             track: track;
             removable: root.tracks.length > 1;
+            can-up: index > 0;
+            can-down: index + 1 < root.tracks.length;
 
             flag-changed(visible, muted, locked) => {
                 root.flag-changed(index, visible, muted, locked);
             }
             sized(size) => { root.sized(index, size); }
             removed => { root.removed(index); }
+            moved(up) => { root.moved(index, up); }
         }
 
         // The bar, over the rows and under the corner. On the trailing edge,

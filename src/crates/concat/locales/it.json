@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Nascondi traccia",
   "trackHeader.lockLane": "Blocca traccia",
   "trackHeader.more": "Altro",
+  "trackHeader.moveDown": "Sposta traccia in basso",
+  "trackHeader.moveUp": "Sposta traccia in alto",
   "trackHeader.muteLane": "Silenzia traccia",
   "trackHeader.rowHeight": "Altezza riga",
   "trackHeader.showLane": "Mostra traccia",

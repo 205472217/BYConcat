@@ -2499,6 +2499,30 @@ fn lanes_added_flagged_and_removed() {
 }
 
 #[test]
+fn lanes_move_one_place_up_and_down() {
+    let mut h = project();
+    let base = lanes(&h)[0];
+    let top: LaneId = created(&exec(&mut h, Command::AddTrack { bottom: false }));
+    let bottom: LaneId = created(&exec(&mut h, Command::AddTrack { bottom: true }));
+    assert_eq!(lanes(&h), vec![bottom, base, top]);
+    // Down moves toward the bottom of the stack, up toward the top.
+    exec(&mut h, Command::MoveTrack { lane: top, up: false });
+    assert_eq!(lanes(&h), vec![bottom, top, base]);
+    exec(&mut h, Command::MoveTrack { lane: top, up: true });
+    assert_eq!(lanes(&h), vec![bottom, base, top]);
+    // The ends do not move past the stack.
+    exec(&mut h, Command::MoveTrack { lane: top, up: true });
+    assert_eq!(lanes(&h), vec![bottom, base, top]);
+    exec(&mut h, Command::MoveTrack { lane: bottom, up: false });
+    assert_eq!(lanes(&h), vec![bottom, base, top]);
+    // A lane in the middle moves either way.
+    exec(&mut h, Command::MoveTrack { lane: base, up: true });
+    assert_eq!(lanes(&h), vec![bottom, top, base]);
+    exec(&mut h, Command::MoveTrack { lane: base, up: false });
+    assert_eq!(lanes(&h), vec![bottom, base, top]);
+}
+
+#[test]
 fn the_main_lane_ripples_the_others_when_linked() {
     let mut h = project();
     let a = add_media(&mut h, video("a", 2.0));

@@ -401,10 +401,11 @@ export component App inherits Window {
     callback export-reveal();
     callback export-again();
 
-    /// The batch-split sheet, beside Export on the title strip.
+    /// The batch-export sheet, beside Export on the title strip.
     callback batch-split-clicked();
     callback batch-split-closed();
-    callback batch-split-mode-changed(index: int);
+    callback batch-split-track-changed(index: int);
+    callback batch-split-style-changed(index: int);
     callback batch-split-resolution-changed(index: int);
     callback batch-split-custom-width-edited(width: float);
     callback batch-split-custom-height-edited(height: float);
@@ -1031,7 +1032,8 @@ export component App inherits Window {
         data: root.batch-split;
 
         closed => { root.batch-split-closed(); }
-        mode-changed(index) => { root.batch-split-mode-changed(index); }
+        track-changed(index) => { root.batch-split-track-changed(index); }
+        style-changed(index) => { root.batch-split-style-changed(index); }
         resolution-changed(index) => { root.batch-split-resolution-changed(index); }
         custom-width-edited(width) => { root.batch-split-custom-width-edited(width); }
         custom-height-edited(height) => { root.batch-split-custom-height-edited(height); }

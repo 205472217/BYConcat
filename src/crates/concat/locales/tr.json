@@ -1225,6 +1225,8 @@
   "trackHeader.hideLane": "Parçayı gizle",
   "trackHeader.lockLane": "Parçayı kilitle",
   "trackHeader.more": "Diğer",
+  "trackHeader.moveDown": "Parçayı aşağı taşı",
+  "trackHeader.moveUp": "Parçayı yukarı taşı",
   "trackHeader.muteLane": "Parçayı sessize al",
   "trackHeader.rowHeight": "Satır yüksekliği",
   "trackHeader.showLane": "Parçayı göster",
