@@ -37,6 +37,7 @@ import {
     MenuRow,
 } from "primitives/context-menu.slint";
 import { ExportData, ExportDialog, ExportPhase } from "dialogs/export.slint";
+import { FrameData, FrameDialog, FramePhase } from "dialogs/frame.slint";
 import { BatchSplitData, BatchSplitDialog, BatchSplitPhase } from "dialogs/batch-split.slint";
 import {
     ModelData,
@@ -185,6 +186,8 @@ export {
     MenuRow,
     ExportData,
     ExportPhase,
+    FrameData,
+    FramePhase,
     ModelData,
     SettingsData,
     ChipOption,
@@ -246,7 +249,7 @@ export component App inherits Window {
             keys.focus();
         }
     }
-    property <bool> sheet-open: root.export.open || root.batch-split.open || root.settings.open
+    property <bool> sheet-open: root.export.open || root.frame-sheet.open || root.batch-split.open || root.settings.open
         || root.project-sheet.open || root.captions.open || Speech.data.open
         || root.start.composing || root.new-voice.open || root.account.open;
     changed sheet-open => {
@@ -330,7 +333,8 @@ export component App inherits Window {
     property <length> sheets-top: root.own-window-buttons ? 32px : 0px;
     /// A sheet is up. The strip keeps the window's buttons and its drag
     /// then, and nothing that acts on what the sheet covers.
-    property <bool> sheet-up: root.start.composing || root.export.open || root.batch-split.open
+    property <bool> sheet-up: root.start.composing || root.export.open || root.frame-sheet.open
+        || root.batch-split.open
         || root.settings.open || root.project-sheet.open || root.new-voice.open
         || root.relink.open || root.confirm.open || root.account.open;
     /// Which floating tool card is in front: "captions" or "speech". The
@@ -372,6 +376,7 @@ export component App inherits Window {
     // modal has to be declared where it is drawn, and it is drawn over
     // everything.
     in property <ExportData> export;
+    in property <FrameData> frame-sheet;
     in property <BatchSplitData> batch-split;
     in property <SettingsData> settings;
     in property <[ModelData]> transcribers;
@@ -400,6 +405,19 @@ export component App inherits Window {
     callback export-cancel();
     callback export-reveal();
     callback export-again();
+
+    /// The extract-frame sheet, opened from the timeline tray.
+    callback frame-closed();
+    callback frame-name-edited(name: string);
+    callback frame-browse();
+    callback frame-resolution-changed(index: int);
+    callback frame-custom-width-edited(width: float);
+    callback frame-custom-height-edited(height: float);
+    callback frame-format-changed(index: int);
+    callback frame-quality-changed(quality: float);
+    callback frame-begin();
+    callback frame-again();
+    callback frame-reveal();
 
     /// The batch-export sheet, beside Export on the title strip.
     callback batch-split-clicked();
@@ -688,6 +706,10 @@ export component App inherits Window {
                     if (root.export.phase != ExportPhase.running) { root.export-closed(); }
                     return accept;
                 }
+                if (root.frame-sheet.open) {
+                    if (root.frame-sheet.phase != FramePhase.running) { root.frame-closed(); }
+                    return accept;
+                }
                 if (root.batch-split.open) {
                     if (root.batch-split.phase != BatchSplitPhase.running) { root.batch-split-closed(); }
                     return accept;
@@ -796,6 +818,7 @@ export component App inherits Window {
                 // corner is not a way to lose a long export, so Close
                 // waits for it, as the sheet's own × does.
                 can-close: root.export.phase != ExportPhase.running
+                    && root.frame-sheet.phase != FramePhase.running
                     && root.batch-split.phase != BatchSplitPhase.running;
                 maximized: root.window-maximized;
                 begin-drag => { root.titlebar-begin-drag(); }
@@ -1017,6 +1040,32 @@ export component App inherits Window {
         cancel => { root.export-cancel(); }
         reveal => { root.export-reveal(); }
         again => { root.export-again(); }
+    }
+
+    FrameDialog {
+        fill: root.sheets-fill;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        inset-left: root.safe-area-insets.left;
+        inset-right: root.safe-area-insets.right;
+        x: 0;
+        y: root.sheets-top;
+        width: root.width;
+        height: root.height - root.sheets-top;
+        data: root.frame-sheet;
+        preview-frame: Editor.preview-frame;
+
+        closed => { root.frame-closed(); }
+        name-edited(name) => { root.frame-name-edited(name); }
+        browse => { root.frame-browse(); }
+        resolution-changed(index) => { root.frame-resolution-changed(index); }
+        custom-width-edited(width) => { root.frame-custom-width-edited(width); }
+        custom-height-edited(height) => { root.frame-custom-height-edited(height); }
+        format-changed(index) => { root.frame-format-changed(index); }
+        quality-changed(quality) => { root.frame-quality-changed(quality); }
+        begin => { root.frame-begin(); }
+        again => { root.frame-again(); }
+        reveal => { root.frame-reveal(); }
     }
 
     BatchSplitDialog {

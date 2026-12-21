@@ -22,7 +22,7 @@ use crate::doc_view;
 
 /// The frame of the sequence showing, as an export of it is made; HD when
 /// nothing is showing.
-fn showing_frame(studio: &Studio) -> Frame {
+pub(crate) fn showing_frame(studio: &Studio) -> Frame {
     doc_view::sequence(studio.doc()).map_or_else(Frame::hd, |sequence| sequence.frame.clone())
 }
 
@@ -440,7 +440,7 @@ impl ExportPane {
     /// The rung of the ladder that is the project's own size: the one
     /// the sheet opens on, since an edit exports at the size it was
     /// cut at. https://github.com/jub0t/Concat/issues/109
-    fn own_choice(studio: &Studio) -> Resolution {
+    pub(crate) fn own_choice(studio: &Studio) -> Resolution {
         let own = Self::own_short(studio);
         let rung = Self::ladder(studio)
             .iter()

@@ -354,6 +354,7 @@ impl Studio {
     /// not sheets: the timeline is worked beside them.
     pub fn sheet_open(&self) -> bool {
         self.export.open
+            || self.frame.open
             || self.batch_split.open
             || self.settings.open
             || self.project_sheet.open

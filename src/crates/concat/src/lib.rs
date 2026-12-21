@@ -94,6 +94,7 @@ use panes::account::AccountMsg;
 use panes::batch_split::BatchSplitMsg;
 use panes::captions::CaptionsMsg;
 use panes::export::ExportMsg;
+use panes::frame::FrameMsg;
 use panes::media_bin::MediaMsg;
 use panes::monitor::MonitorMsg;
 use panes::project::ProjectMsg;
@@ -2657,6 +2658,44 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_batch_split_reveal(on_window!(|state| {
         state.handle(Msg::BatchSplit(BatchSplitMsg::Reveal));
+    }));
+
+    // ── frame extraction ──
+    app.on_frame_closed(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Close));
+    }));
+    app.on_frame_name_edited(on_window!(|state, name: SharedString| {
+        state.handle(Msg::Frame(FrameMsg::NameEdited(name.to_string())));
+    }));
+    app.on_frame_browse(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Browse));
+    }));
+    app.on_frame_resolution_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Frame(FrameMsg::ResolutionChanged(index)));
+    }));
+    app.on_frame_custom_width_edited(on_window!(|state, width: f32| {
+        state.handle(Msg::Frame(FrameMsg::CustomWidth(width)));
+    }));
+    app.on_frame_custom_height_edited(on_window!(|state, height: f32| {
+        state.handle(Msg::Frame(FrameMsg::CustomHeight(height)));
+    }));
+    app.on_frame_format_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Frame(FrameMsg::FormatChanged(index)));
+    }));
+    app.on_frame_quality_changed(on_window!(|state, quality: f32| {
+        state.handle(Msg::Frame(FrameMsg::QualityChanged(quality)));
+    }));
+    app.on_frame_begin(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Start));
+    }));
+    app.on_frame_again(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Again));
+    }));
+    app.on_frame_reveal(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Reveal));
+    }));
+    editor.on_extract_frame(on_window!(|state| {
+        state.handle(Msg::Frame(FrameMsg::Open));
     }));
 
     // ── settings ──

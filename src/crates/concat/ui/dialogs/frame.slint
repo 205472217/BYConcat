@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { Button, DialogRow, DialogSection, Field, Modal } from "../primitives/modal.slint";
+import { NumberField } from "../primitives/number-field.slint";
+import { Select } from "../primitives/select.slint";
+
+// The extract-frame sheet.
+//
+// It takes the frame under the playhead and writes it as a still picture:
+// the same resolution ladder as the export sheet, with a typed custom
+// frame, and a picture format (PNG, JPEG or BMP) with a quality for JPEG.
+// The frame is rendered at the chosen size with its titles painted at that
+// size, not scaled up from the monitor.
+
+export enum FramePhase { idle, running, done, failed }
+
+export struct FrameData {
+    open: bool,
+    /// The file name, without folder or extension.
+    name: string,
+    /// The whole path, extension included.
+    path: string,
+    /// "00:00:01:15": the instant captured when the sheet opened.
+    timecode: string,
+    /// "1920 × 1080": the picture's size.
+    size: string,
+    /// Index into `formats`.
+    format: int,
+    formats: [string],
+    /// What each format trades, in the picker's rows.
+    format-details: [string],
+    resolution: int,
+    /// The resolution ladder as this project would come out at each rung,
+    /// with Original first and Custom last.
+    resolutions: [string],
+    custom-resolution: bool,
+    custom-width: float,
+    custom-height: float,
+    /// JPEG quality, 1..=100.
+    quality: float,
+    /// The format picked is lossy: the quality field applies.
+    lossy: bool,
+    /// The timeline's canvas lets something show through.
+    see-through: bool,
+    /// The format picked keeps alpha.
+    keeps-alpha: bool,
+    phase: FramePhase,
+    message: string,
+    written: string,
+    done-size: string,
+    /// Nothing on the timeline to extract.
+    empty: bool,
+}
+
+export component FrameDialog inherits Modal {
+    in property <FrameData> data;
+    /// The frame under the playhead, for the preview at the top.
+    in property <image> preview-frame;
+
+    callback name-edited(name: string);
+    callback browse();
+    callback resolution-changed(index: int);
+    callback custom-width-edited(width: float);
+    callback custom-height-edited(height: float);
+    callback format-changed(index: int);
+    callback quality-changed(quality: float);
+    callback begin();
+    callback again();
+    callback reveal();
+
+    property <bool> running: root.data.phase == FramePhase.running;
+
+    open: root.data.open;
+    title: I18n.t("frame.title");
+    glyph: Glyph.image;
+    // No safe answer to dismissing a run in the middle of it, so the × goes
+    // away while one does, as Export's does.
+    dismissable: !root.running;
+    surface-width: 500px;
+
+    VerticalLayout {
+        // A last look at the frame before it is written. The monitor keeps
+        // drawing under the sheet, so this is the picture as it shows.
+        if root.preview-frame.width > 0: Rectangle {
+            height: self.width * 9 / 16;
+            background: Theme.stage;
+            clip: true;
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.preview-frame;
+                image-fit: contain;
+            }
+        }
+
+        DialogSection {
+            first: true;
+            title: I18n.t("common.frame");
+
+            DialogRow {
+                label: I18n.t("common.frame");
+                Text {
+                    text: root.data.timecode;
+                    color: Theme.fg;
+                    font-family: Theme.font-technical;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("common.size");
+                Text {
+                    text: root.data.size;
+                    color: Theme.fg;
+                    font-family: Theme.font-technical;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        DialogSection {
+            title: I18n.t("export.output");
+
+            DialogRow {
+                label: I18n.t("export.resolution");
+                Select {
+                    current: root.data.resolution;
+                    options: root.data.resolutions;
+                    changed(index) => { root.resolution-changed(index); }
+                }
+            }
+
+            if root.data.custom-resolution: DialogRow {
+                label: I18n.t("common.custom");
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    NumberField {
+                        width: 96px;
+                        value: root.data.custom-width;
+                        minimum: 16;
+                        maximum: 8192;
+                        step: 2;
+                        unit: "W";
+                        changed(value) => { root.custom-width-edited(value); }
+                    }
+
+                    Text {
+                        text: "×";
+                        color: Theme.fg-dim;
+                        vertical-alignment: center;
+                    }
+
+                    NumberField {
+                        width: 96px;
+                        value: root.data.custom-height;
+                        minimum: 16;
+                        maximum: 8192;
+                        step: 2;
+                        unit: "H";
+                        changed(value) => { root.custom-height-edited(value); }
+                    }
+                }
+            }
+
+            DialogRow {
+                label: I18n.t("export.format");
+                Select {
+                    current: root.data.format;
+                    options: root.data.formats;
+                    details: root.data.format-details;
+                    changed(index) => { root.format-changed(index); }
+                }
+            }
+
+            if root.data.lossy: DialogRow {
+                label: I18n.t("frame.quality");
+                HorizontalLayout {
+                    alignment: end;
+
+                    NumberField {
+                        width: 110px;
+                        value: root.data.quality;
+                        minimum: 1;
+                        maximum: 100;
+                        step: 1;
+                        precision: 0;
+                        unit: "%";
+                        changed(value) => { root.quality-changed(value); }
+                    }
+                }
+            }
+
+            // A transparent timeline in a format that keeps no alpha: said
+            // before Extract rather than found in the picture.
+            if root.data.see-through && !root.data.keeps-alpha: Text {
+                text: I18n.t("frame.noTransparency");
+                color: Theme.fg-muted;
+                font-size: Theme.fs-prose;
+                wrap: word-wrap;
+            }
+        }
+
+        DialogSection {
+            title: I18n.t("export.destination");
+
+            DialogRow {
+                Field {
+                    value: root.data.name;
+                    technical: true;
+                    edited(text) => { root.name-edited(text); }
+                }
+
+                Button {
+                    label: I18n.t("export.browse");
+                    glyph: Glyph.import;
+                    clicked => { root.browse(); }
+                }
+            }
+
+            Text {
+                text: root.data.path;
+                color: Theme.fg-dim;
+                font-family: Theme.font-technical;
+                font-size: Theme.fs-sm;
+                overflow: elide;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // A failure is said where the action was, as Export says it.
+            if root.data.phase == FramePhase.failed: Rectangle {
+                border-radius: Theme.r;
+                background: Theme.danger-soft;
+
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+
+                    VerticalLayout {
+                        alignment: start;
+                        Icon { glyph: Glyph.close; size: 13px; tint: Theme.danger; }
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.data.message;
+                        color: Theme.danger;
+                        font-size: Theme.fs-prose;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.running: Text {
+                text: I18n.t("frame.running");
+                color: Theme.fg;
+                font-size: Theme.fs;
+            }
+
+            if root.data.phase == FramePhase.done: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Icon { glyph: Glyph.check; size: 15px; tint: Theme.green; }
+                }
+
+                Text {
+                    text: I18n.t("frame.done") + " · " + root.data.done-size;
+                    color: Theme.green;
+                    font-size: Theme.fs;
+                    font-weight: Theme.weight-title;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.data.phase == FramePhase.done: Text {
+                text: root.data.written;
+                color: Theme.fg-dim;
+                font-family: Theme.font-technical;
+                font-size: Theme.fs-sm;
+                overflow: elide;
+            }
+
+            if root.data.phase == FramePhase.done: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                Button {
+                    label: I18n.t("export.showInFolder");
+                    glyph: Glyph.import;
+                    clicked => { root.reveal(); }
+                }
+                Button {
+                    label: I18n.t("frame.again");
+                    ghost: true;
+                    clicked => { root.again(); }
+                }
+            }
+
+            if root.data.phase == FramePhase.idle || root.data.phase == FramePhase.failed:
+            HorizontalLayout {
+                alignment: end;
+
+                Button {
+                    primary: true;
+                    large: true;
+                    glyph: Glyph.image;
+                    label: root.data.empty ? I18n.t("frame.nothingToExtract")
+                        : I18n.t("frame.begin") + " · " + root.data.size;
+                    enabled: !root.data.empty && root.data.name != "";
+                    clicked => { root.begin(); }
+                }
+            }
+        }
+    }
+}

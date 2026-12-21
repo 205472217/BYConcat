@@ -130,6 +130,7 @@ export component TimelinePane inherits Rectangle {
     callback captions();
     callback speak();
     callback record-voiceover();
+    callback extract-frame();
     callback add-track(bottom: bool);
     callback zoom-to-fit(width: length);
     callback zoom(factor: float, anchor-seconds: float);
@@ -388,18 +389,20 @@ export component TimelinePane inherits Rectangle {
                 : I18n.t("tray.recordVoiceover"), root.recording ? Glyph.stop : Glyph.mic,
                 "", true, !root.recording, Editor.voiceover-open && !root.recording),
             more-rule(19),
-            more-row(19, "axis", I18n.t("shortcuts.previewAxis"), Glyph.axis,
+            more-row(19, "extract-frame", I18n.t("tray.extractFrame"), Glyph.image, "",
+                true, false, false),
+            more-row(20, "axis", I18n.t("shortcuts.previewAxis"), Glyph.axis,
                 Editor.keys-preview-axis, true, true, root.preview-axis),
-            more-row(19, "axis-options", I18n.t("tray.previewAxisOptions"), Glyph.none,
+            more-row(20, "axis-options", I18n.t("tray.previewAxisOptions"), Glyph.none,
                 "", true, false, false),
-            more-rule(20),
-            more-row(20, "fit", I18n.t("tray.zoomToFit"), Glyph.fit, "", true, false, false),
-            more-row(21, "zoom-out", I18n.t("common.zoomOut"), Glyph.minus, "",
+            more-rule(21),
+            more-row(21, "fit", I18n.t("tray.zoomToFit"), Glyph.fit, "", true, false, false),
+            more-row(22, "zoom-out", I18n.t("common.zoomOut"), Glyph.minus, "",
                 true, false, false),
-            more-row(22, "zoom-in", I18n.t("common.zoomIn"), Glyph.plus, "",
+            more-row(23, "zoom-in", I18n.t("common.zoomIn"), Glyph.plus, "",
                 true, false, false),
-            more-rule(23),
-            more-row(23, "meters", I18n.t("tray.showMeters"), Glyph.meter, "",
+            more-rule(24),
+            more-row(24, "meters", I18n.t("tray.showMeters"), Glyph.meter, "",
                 true, true, root.meters-shown),
         ];
         menu-height: tray.more-height;
@@ -501,6 +504,7 @@ export component TimelinePane inherits Rectangle {
             captions => { root.captions(); }
             speak => { root.speak(); }
             record-voiceover => { root.record-voiceover(); }
+            extract-frame => { root.extract-frame(); }
             add-track(bottom) => { root.add-track(bottom); }
             fit => { root.zoom-to-fit(lanes.width); }
             // No anchor from a button: a wheel zooms about the pointer and a

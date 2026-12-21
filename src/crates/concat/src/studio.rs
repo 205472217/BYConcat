@@ -1057,6 +1057,7 @@ same_with_models! {
     same_transition_choice: crate::ui::TransitionChoiceData => options, values;
     same_key_row: crate::ui::KeyRowData => keys;
     same_export: crate::ui::ExportData => resolutions, rates, rate_details;
+    same_frame: crate::ui::FrameData => resolutions, formats, format_details;
     same_batch_split: crate::ui::BatchSplitData => resolutions, tracks;
     same_settings: crate::ui::SettingsData => shortcuts;
     same_relink: crate::ui::RelinkData => items;
@@ -1169,6 +1170,7 @@ pub struct Studio {
 
     // ── the sheets and menus ──
     pub export: crate::panes::export::ExportPane,
+    pub frame: crate::panes::frame::FramePane,
     pub batch_split: crate::panes::batch_split::BatchSplitPane,
     pub settings: crate::panes::settings::SettingsPane,
     pub relink: crate::panes::relink::RelinkPane,
@@ -2916,6 +2918,8 @@ pub enum Confirm {
     RemoveTrack { lane: LaneId },
     /// Exporting over a file that is already at `path`.
     ReplaceExport { path: String },
+    /// Extracting a frame over a picture that is already at `path`.
+    ReplaceFrame { path: String },
     /// Batch split would replace files already in the folder. `first` is
     /// the one the question names; `paths` is the whole run, kept only so
     /// the answer knows a run was waiting.
@@ -3088,6 +3092,7 @@ impl Studio {
             settings_held: None,
             monitor: crate::panes::monitor::MonitorPane::default(),
             export: Default::default(),
+            frame: Default::default(),
             batch_split: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),

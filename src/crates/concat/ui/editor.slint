@@ -491,6 +491,9 @@ export global Editor {
     /// The tray's record button: opens the voiceover panel, closes it, or
     /// stops the take it is running.
     callback record-voiceover();
+    /// Extract the frame under the playhead as a still picture: opens the
+    /// extract-frame sheet, the tray's Extract frame button.
+    callback extract-frame();
     /// A voiceover take is under way: counting in, recording or paused.
     in-out property <bool> recording;
     /// Which of the tray's panels are up, so their buttons read as on.

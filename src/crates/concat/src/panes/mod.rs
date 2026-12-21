@@ -18,6 +18,7 @@ pub mod account;
 pub mod batch_split;
 pub mod captions;
 pub mod export;
+pub mod frame;
 pub mod media_bin;
 pub mod monitor;
 pub mod pace;
@@ -37,6 +38,8 @@ pub mod voiceover;
 pub enum Msg {
     /// To the export sheet.
     Export(export::ExportMsg),
+    /// To the extract-frame sheet.
+    Frame(frame::FrameMsg),
     /// To the batch-split sheet.
     BatchSplit(batch_split::BatchSplitMsg),
     /// To the settings sheet.
@@ -78,6 +81,7 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
     use batch_split::BatchSplitMsg;
     use captions::CaptionsMsg;
     use export::ExportMsg;
+    use frame::FrameMsg;
     use log::Level::{Debug, Error, Info, Warn};
     use media_bin::MediaMsg;
     use monitor::MonitorMsg;
@@ -121,6 +125,18 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
             return Some(Activity::once(
                 Error,
                 format!("export: failed: {error}; no file was finished"),
+            ));
+        }
+        Msg::Frame(FrameMsg::Start) => {
+            return Some(Activity::once(Info, "frame: started".to_owned()));
+        }
+        Msg::Frame(FrameMsg::Finished(Ok(path))) => {
+            return Some(Activity::once(Info, format!("frame: saved · {path}")));
+        }
+        Msg::Frame(FrameMsg::Finished(Err(error))) => {
+            return Some(Activity::once(
+                Error,
+                format!("frame: failed: {error}; no image was written"),
             ));
         }
         Msg::BatchSplit(BatchSplitMsg::Start) => {

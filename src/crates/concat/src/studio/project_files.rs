@@ -583,6 +583,11 @@ impl Studio {
                 pane.update(msg, self);
                 self.export = pane;
             }
+            crate::panes::Msg::Frame(msg) => {
+                let mut pane = std::mem::take(&mut self.frame);
+                pane.update(msg, self);
+                self.frame = pane;
+            }
             crate::panes::Msg::BatchSplit(msg) => {
                 let mut pane = std::mem::take(&mut self.batch_split);
                 pane.update(msg, self);
